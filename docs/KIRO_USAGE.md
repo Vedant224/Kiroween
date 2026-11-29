@@ -76,6 +76,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - The installed npm 12.2.3 crashed during install (`Cannot read properties of null (reading 'edgesOut')` in arborist's peer-set loading). Workaround: `npx -y npm@11.21.3 install`.
 - Always-on steering is 44 lines in total.
 - Task 3 dependency check (before install): searched for recent Babel security news. The 2026 advisories were for other packages (`babel-plugin-version` and `babel-plugin-react-pure-component` hijacks, a `@babel/plugin-transform-modules-systemjs` codegen bug and a `@babel/core` sourcemap file-read bug), none for `@babel/parser`. `@babel/parser` 8.1.2 has npm provenance but needs Node >= 22.18 (we have 22.17.1), so 7.29.14 is used. `@babel/types` and `@babel/helper-string-parser` 7.29.15 were 6 days old, so they are pinned to 7.29.14 with `overrides`. npm only applied the overrides after a clean reinstall (lockfile regenerated).
+- Task 4 dependency choice (Nov 29): compared plain `fetch`, the `openai` SDK, the Vercel AI SDK and LangChain. Chose `openai` 7.62.0: zero dependencies of its own, npm provenance, and it already supports structured output, streaming and tools, so later AI features need no rewrite. LangChain would have installed `openai` anyway plus `langsmith` and a tokenizer, and the fallback chain (8 s per provider, zod check, move on) needs to be our own testable code. `zod` 4.6.7 has provenance. Its September 2026 repo backdoor never reached npm, and a memory-exhaustion advisory on huge arrays is why raw AI responses are size-capped before parsing. Network code lives in a new `packages/ai` so `packages/core` stays pure.
 - Commit-and-push rule added in three places: a steering line (every chat sees it), the `builder` agent's prompt and permissions (`git add`/`commit`/`push origin main` allowed, force-push denied), and a `PostTaskExec` hook (fires even if the model forgets the rule).
 
 ### Task 2: Review engine (Nov 26, spec `.kiro/specs/review-engine/`, builder agent)
@@ -98,4 +99,5 @@ Start: 3,995 credits (Nov 26). Checkpoints: Nov 27 >= 3,300, Nov 29 >= 2,400, De
 | Date | Credits left | Tasks done | Model notes |
 |---|---|---|---|
 | Nov 26 | 3,944 (51 used) | 1 | Task 1 in a Vibe session |
-| Nov 26 | _fill in after Task 2_ | 2 | Experiment: orchestrated from one chat via sub-agents (architect -> user review -> builder -> reviewer) |
+| Nov 26 | 3,922 (78.5 used) | 2 | Orchestrated from one chat via sub-agents (architect -> user decisions -> builder -> reviewer). Task 2 cost about 27 credits, plus 12 for the review fixes |
+| Nov 26 | 3,747 (253.4 used) | 3 | Task 3 cost about 139 credits: dependency safety check, spec, build, 2 review rounds and 2 fix rounds. Review rounds are the expensive part, but they caught a 22 s slowdown and wrong "correct" answers. Checkpoint Nov 27 (>= 3,300 left) is safe |

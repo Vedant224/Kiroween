@@ -3,6 +3,7 @@ inclusion: always
 ---
 # Structure
 - `packages/core/src/` pure logic, no I/O. One module per concern; tests beside code as `*.test.ts`.
+- `packages/ai/src/` AI provider chain (network I/O allowed); prompts and zod schemas it uses live in core.
 - `packages/cli/src/commands/<command>.ts` one file per CLI command.
 - `packages/power/` Kiro power (`plugin.json`, `skills/`, `mcp.json`). `apps/web/` Vite app, `apps/web/netlify/functions/` API.
 - `scripts/` small Node helpers (`.mjs`) used by hooks. `docs/` KIRO_USAGE.md and usage-log.md.
