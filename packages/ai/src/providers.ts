@@ -1,0 +1,166 @@
+// Provider config and the OpenAI-compatible chat client. Gemini, OpenRouter and NVIDIA are all called
+// through the `openai` SDK with their own base URL. Env is passed in; this file never reads process.env.
+import OpenAI, { APIConnectionError, APIConnectionTimeoutError, APIError, APIUserAbortError } from "openai";
+import type { ChatMessage } from "@seance/core";
+
+export type ProviderName = "gemini" | "openrouter" | "nvidia";
+
+/** The chain order: Gemini first, then OpenRouter, then NVIDIA. */
+export const PROVIDER_NAMES: readonly ProviderName[] = ["gemini", "openrouter", "nvidia"];
+
+export interface ProviderConfig {
+  name: ProviderName;
+  baseURL: string;
+  apiKey: string;
+  model: string;
+}
+
+export interface ChainConfig {
+  providers: ProviderConfig[]; // configured providers, in chain order
+  unconfigured: ProviderName[];
+  providerTimeoutMs: number;
+  chainTimeoutMs: number;
+}
+
+export type Env = Readonly<Record<string, string | undefined>>;
+
+// Same defaults as .env.example.
+const DEFAULT_BASE_URLS: Record<ProviderName, string> = {
+  gemini: "https://generativelanguage.googleapis.com/v1beta/openai/",
+  openrouter: "https://openrouter.ai/api/v1",
+  nvidia: "https://integrate.api.nvidia.com/v1",
+};
+
+export const DEFAULT_PROVIDER_TIMEOUT_MS = 8_000;
+export const DEFAULT_CHAIN_TIMEOUT_MS = 20_000;
+
+function nonBlank(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+/** An https URL without a username or password (those would end up in logs and error texts). */
+function isHttpsUrl(text: string): boolean {
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" && url.username === "" && url.password === "";
+  } catch {
+    return false;
+  }
+}
+
+/** A whole number written in digits inside min..max, else the default (req 1.4, so a typo never breaks a quiz). */
+function readTimeout(value: string | undefined, fallback: number, min: number, max: number): number {
+  const text = nonBlank(value);
+  if (text === undefined || !/^\d+$/.test(text)) return fallback;
+  const n = Number(text);
+  return Number.isSafeInteger(n) && n >= min && n <= max ? n : fallback;
+}
+
+/** The config of one provider, or undefined when the key or model is missing or the base URL is not a plain https URL. */
+function readProvider(name: ProviderName, env: Env): ProviderConfig | undefined {
+  const prefix = name.toUpperCase();
+  const apiKey = nonBlank(env[`${prefix}_API_KEY`]);
+  const model = nonBlank(env[`${prefix}_MODEL`]);
+  const baseURL = nonBlank(env[`${prefix}_BASE_URL`]) ?? DEFAULT_BASE_URLS[name];
+  if (apiKey === undefined || model === undefined || !isHttpsUrl(baseURL)) return undefined;
+  return { name, baseURL, apiKey, model };
+}
+
+/** Reads the chain config from the env object that is passed in. Never throws. */
+export function readChainConfig(env: Env): ChainConfig {
+  const providers: ProviderConfig[] = [];
+  const unconfigured: ProviderName[] = [];
+  for (const name of PROVIDER_NAMES) {
+    const provider = readProvider(name, env);
+    if (provider) providers.push(provider);
+    else unconfigured.push(name);
+  }
+  return {
+    providers,
+    unconfigured,
+    providerTimeoutMs: readTimeout(env.AI_PROVIDER_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, 1_000, 60_000),
+    chainTimeoutMs: readTimeout(env.AI_CHAIN_TIMEOUT_MS, DEFAULT_CHAIN_TIMEOUT_MS, 1_000, 120_000),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Chat client
+// ---------------------------------------------------------------------------
+
+export interface ChatRequest {
+  messages: ChatMessage[];
+  maxTokens: number;
+}
+
+/** What the chain needs from a provider: send messages, get the reply text (or null). */
+export interface ChatClient {
+  complete(req: ChatRequest, signal: AbortSignal): Promise<string | null>;
+}
+
+export type ClientFactory = (cfg: ProviderConfig, timeoutMs: number) => ChatClient;
+
+/**
+ * The only error a client may throw. Its message is fixed text: SDK messages can contain
+ * response bodies or request details, so they are dropped (req 2.8).
+ */
+export class ProviderCallError extends Error {
+  readonly kind: "timeout" | "network" | "http";
+  readonly status?: number;
+
+  constructor(kind: "timeout" | "network" | "http", status?: number) {
+    super(status === undefined ? `provider call failed: ${kind}` : `provider call failed: ${kind} ${status}`);
+    this.name = "ProviderCallError";
+    this.kind = kind;
+    if (status !== undefined) this.status = status;
+  }
+}
+
+/** Sorts an SDK error into timeout, http (with status) or network. Everything else is `network`. */
+function toProviderError(error: unknown): ProviderCallError {
+  if (error instanceof APIUserAbortError || error instanceof APIConnectionTimeoutError) return new ProviderCallError("timeout");
+  if (error instanceof APIConnectionError) return new ProviderCallError("network");
+  if (error instanceof APIError && typeof error.status === "number") return new ProviderCallError("http", error.status);
+  return new ProviderCallError("network");
+}
+
+/**
+ * Makes clients that use the `openai` SDK. `fetch` is only for tests. The SDK never retries (the next
+ * provider is the retry), never logs, and never falls back to OPENAI_* env vars because key and URL are always passed.
+ */
+export function createOpenAiClientFactory(opts: { fetch?: typeof fetch } = {}): ClientFactory {
+  return (cfg, timeoutMs) => {
+    const client = new OpenAI({
+      apiKey: cfg.apiKey,
+      baseURL: cfg.baseURL,
+      timeout: timeoutMs,
+      maxRetries: 0,
+      logLevel: "off",
+      organization: null, // null stops the SDK from reading OPENAI_ORG_ID, OPENAI_PROJECT_ID,
+      project: null, // OPENAI_WEBHOOK_SECRET and OPENAI_ADMIN_KEY from the environment
+      webhookSecret: null,
+      adminAPIKey: null,
+      ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    });
+    return {
+      async complete(req, signal) {
+        try {
+          const completion = await client.chat.completions.create(
+            {
+              model: cfg.model,
+              messages: req.messages,
+              response_format: { type: "json_object" },
+              temperature: 0.2,
+              max_tokens: req.maxTokens,
+            },
+            { signal },
+          );
+          const content = completion?.choices?.[0]?.message?.content;
+          return typeof content === "string" ? content : null;
+        } catch (error) {
+          throw toProviderError(error);
+        }
+      },
+    };
+  };
+}

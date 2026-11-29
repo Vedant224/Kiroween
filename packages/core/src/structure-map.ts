@@ -133,7 +133,7 @@ function lineOf(node: t.Node): number {
  * Replaces `\` with `/`, collapses repeated slashes, drops every `.` segment (`./a`, `a/./b`),
  * a leading `/` and a trailing `/`. `..` segments are kept.
  */
-function normalisePath(path: string): string {
+export function normalisePath(path: string): string {
   return path
     .replace(/\\/g, "/")
     .split("/")

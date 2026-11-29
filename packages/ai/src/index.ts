@@ -1,2 +1,18 @@
-// Public entry point for @seance/ai. The provider chain is added in Task 4.
-export {};
+// Public entry point for @seance/ai: the AI provider chain, generateQuiz and gradeExplanation.
+// Network I/O lives here; the schemas, prompts and checks it uses live in @seance/core.
+export { runChain } from "./chain.js";
+export type { Attempt, ChainDeps, ChainResult, Outcome } from "./chain.js";
+export { createOpenAiClientFactory, PROVIDER_NAMES, ProviderCallError, readChainConfig } from "./providers.js";
+export type {
+  ChainConfig,
+  ChatClient,
+  ChatRequest,
+  ClientFactory,
+  Env,
+  ProviderConfig,
+  ProviderName,
+} from "./providers.js";
+export { generateQuiz } from "./quiz.js";
+export type { Quiz, QuizInput } from "./quiz.js";
+export { gradeExplanation } from "./grade.js";
+export type { Grade } from "./grade.js";

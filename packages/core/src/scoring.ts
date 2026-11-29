@@ -1,9 +1,30 @@
 // Quiz scoring: turns a quiz plus the developer's answers into a 0..1 score and missed concepts.
 // Pure function. Any invalid input throws a RangeError that names the problem.
 
+/** Where in the code a question comes from. A StructuralQuestion's `source` fits this. */
+export interface SourceRef {
+  path: string;
+  line?: number;
+}
+
+/** What a good explanation must cover: 1 to 5 key points, and an optional model answer. */
+export interface Rubric {
+  keyPoints: string[];
+  modelAnswer?: string;
+}
+
+// `prompt`, `source` and `rubric` are optional so the Task 2 and Task 3 code and tests are unchanged.
 export type QuizQuestion =
-  | { id: string; concept: string; kind: "mcq" | "what-if"; choices: string[]; answerIndex: number }
-  | { id: string; concept: string; kind: "explain" };
+  | {
+      id: string;
+      concept: string;
+      kind: "mcq" | "what-if";
+      choices: string[];
+      answerIndex: number;
+      prompt?: string;
+      source?: SourceRef;
+    }
+  | { id: string; concept: string; kind: "explain"; prompt?: string; source?: SourceRef; rubric?: Rubric };
 
 export type QuizAnswer =
   | { questionId: string; kind: "choice"; choiceIndex: number }

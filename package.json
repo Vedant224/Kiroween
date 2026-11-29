@@ -14,10 +14,12 @@
     "apps/*"
   ],
   "scripts": {
-    "test": "vitest run",
+    "test": "npm run build -w @seance/core && vitest run",
     "test:core": "vitest run packages/core",
-    "typecheck": "tsc -p packages/core/tsconfig.check.json",
+    "test:ai": "npm run build -w @seance/core && vitest run packages/ai",
+    "typecheck": "tsc -p packages/core/tsconfig.check.json && npm run build -w @seance/core && tsc -p packages/ai/tsconfig.check.json",
     "demo:review": "npm run build -w @seance/core && node scripts/demo-review.mjs",
+    "demo:quiz": "npm run build -w @seance/core && npm run build -w @seance/ai && node --env-file-if-exists=.env scripts/demo-quiz.mjs",
     "demo:map": "npm run build -w @seance/core && node scripts/demo-map.mjs",
     "audit": "npm audit --audit-level=high"
   },

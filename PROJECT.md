@@ -22,8 +22,8 @@ Seance gives a project rules for AI agents and this self-updating PROJECT.md, th
 | 1 | Repo foundation and Kiro setup | Sonnet 5.5 | done (Nov 26) |
 | 2 | Review engine (SM-2, gate, scoring) | Opus spec / Sonnet code | done (Nov 26) |
 | 3 | Structure map + structural questions | Sonnet 5.5 | done (Nov 26) |
-| 4 | AI provider chain | Opus 5.5 | next |
-| 5 | `seance init` | Sonnet 5.5 | planned |
+| 4 | AI provider chain | Opus 5.5 | done (Nov 29) |
+| 5 | `seance init` | Sonnet 5.5 | next |
 | 6 | `seance sync` | Opus 5.5 | planned |
 | 7 | `seance quiz` / `seance review` | Sonnet 5.5 | planned |
 | 8 | Hosted backend (Netlify Functions) | Sonnet 5.5 | planned |
@@ -38,7 +38,8 @@ TypeScript (ESM), Node >=22.12, npm workspaces, vitest + fast-check, zod, @babel
 ## Folder structure
 ```
 .kiro/          steering/ agents/ hooks/ specs/ (settings/ from Task 11)
-packages/core/  pure logic + tests
+packages/core/  pure logic + tests (incl. AI schemas, prompts, response checks)
+packages/ai/    AI provider chain, generateQuiz, gradeExplanation (network I/O)
 packages/cli/   CLI commands (Task 5+)
 packages/power/ Kiro power (Task 11)
 apps/web/       web app + netlify/functions (Task 8+)
@@ -51,7 +52,13 @@ docs/           KIRO_USAGE.md, usage-log.md
 - "Ask until 90% sure" is a measurable completeness checklist in `init`, not an LLM's self-reported confidence.
 - AI output is never trusted: zod validation, then fallback to deterministic questions from the AST.
 - Dependencies are pinned and at least 7 days old; transitive exceptions are pinned with `overrides` in the root `package.json`.
-- Task 8 reminder: the hosted API must validate an incoming `StructureMap` with a zod schema with caps (for example 50 files, 500 entries per list, 200 chars per name, `schemaVersion: 1`) before calling `generateStructuralQuestions`, which trusts its input.
+- AI quiz rule (Task 4): a reply with 3 or 4 valid questions is topped up to 5 with structural questions; fewer than 3 valid questions moves to the next provider. With no AI at all, the quiz is the structural questions only.
+- Grading rule (Task 4): the model only says which rubric key points an answer covers and we compute the score; a key point counts only if the model lists it and the answer passes the same half-of-key-terms test as the keyword grader, so the model cannot give credit for a key point the answer has no evidence for and the AI score is never above the keyword score. With no AI, a keyword match gives the grade, marked `rough`.
+- AI quiz grounding (Task 4 review): `source.path` must be a parsed file's path; `refs` must appear in the prompt as whole identifiers; every backticked name in a prompt or choice must be a map name, path or import source; explain key points without key terms are dropped. Un-backticked prose is not verified.
+- Model text is untrusted (Task 4 review): `feedback`, prompts, choices and `modelAnswer` come from the model. Task 9 renders them as plain text only, never HTML or Markdown.
+- Only parsed JS/TS files of the map are sent to the AI as excerpts (max 24 KB); secrets inside source code are not scrubbed, so the README must say that code is sent.
+- Use `npm test`, `npm run test:ai` and `npm run typecheck`: they build `@seance/core` first, because `@seance/ai` imports core's `dist`.
+- Task 8 reminder: the hosted API must validate an incoming `StructureMap` with a zod schema with caps (for example 50 files, 500 entries per list, 200 chars per name, `schemaVersion: 1`) before calling `generateStructuralQuestions`, which trusts its input. It must also validate an incoming `QuizItem` with `QuizItemSchema` before `gradeExplanation`, which trusts the rubric, and build its chain config with `readChainConfig`.
 - npm 12.2.3 crashes on install in this repo; use `npx -y npm@11.21.3 install` until that's fixed.
 
 <!-- seance:auto:start -->
