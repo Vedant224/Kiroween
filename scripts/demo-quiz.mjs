@@ -1,4 +1,4 @@
-// Demo: builds a quiz for the fixture project through the AI chain (Gemini -> OpenRouter -> NVIDIA -> structural).
+// Demo: builds a quiz for the fixture project through the AI chain (every model of Gemini -> OpenRouter -> NVIDIA -> structural).
 // Run with `npm run demo:quiz`. With no keys in .env it prints `servedBy: structural`. Never prints keys or prompts.
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,12 +16,12 @@ const map = buildStructureMap(files);
 const config = readChainConfig(process.env);
 const quiz = await generateQuiz({ map, files }, { config });
 
-console.log(`servedBy: ${quiz.servedBy}`);
+console.log(`servedBy: ${quiz.servedBy}${quiz.model === undefined ? "" : ` (${quiz.model})`}`);
 console.log(`unconfigured: ${quiz.unconfigured.length > 0 ? quiz.unconfigured.join(", ") : "(none)"}`);
 console.log("attempts:");
 if (quiz.attempts.length === 0) console.log("  (none)");
 for (const a of quiz.attempts) {
-  console.log(`  ${a.provider}: ${a.outcome} in ${a.ms} ms${a.status === undefined ? "" : ` (HTTP ${a.status})`}`);
+  console.log(`  ${a.provider} (${a.model}): ${a.outcome} in ${a.ms} ms${a.status === undefined ? "" : ` (HTTP ${a.status})`}`);
 }
 
 console.log(`\nQUESTIONS (${quiz.questions.length})`);
@@ -43,6 +43,6 @@ if (explain) {
   const sample = explain.rubric.keyPoints.slice(0, 2).join(". ");
   const grade = await gradeExplanation(explain, sample, { config });
   console.log(`\nGRADE of the sample answer "${sample}"`);
-  console.log(`score: ${grade.score}, servedBy: ${grade.servedBy}, rough: ${grade.rough}`);
+  console.log(`score: ${grade.score}, servedBy: ${grade.servedBy}${grade.model === undefined ? "" : ` (${grade.model})`}, rough: ${grade.rough}`);
   console.log(`feedback: ${grade.feedback}`);
 }

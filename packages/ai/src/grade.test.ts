@@ -32,8 +32,9 @@ describe("gradeExplanation examples", () => {
       score: 1,
       feedback: "Good explanation.",
       servedBy: "gemini",
+      model: "test-model-gemini",
       rough: false,
-      attempts: [{ provider: "gemini", outcome: "ok", ms: 0 }],
+      attempts: [{ provider: "gemini", model: "test-model-gemini", outcome: "ok", ms: 0 }],
     });
   });
 

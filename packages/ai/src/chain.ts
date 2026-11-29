@@ -1,5 +1,5 @@
-// The provider chain: try Gemini, then OpenRouter, then NVIDIA, with a time budget for each call and for the whole chain.
-// The first provider whose reply passes the checks wins. It never throws and never records keys, prompts or replies.
+// The provider chain: try every model of Gemini, then of OpenRouter, then of NVIDIA, with a time budget for each call
+// and for the whole chain. The first (provider, model) pair whose reply passes the checks wins. It never throws and never records keys, prompts or replies.
 import { AI_LIMITS, extractJson } from "@seance/core";
 import type { Checked } from "@seance/core";
 import { createOpenAiClientFactory, DEFAULT_CHAIN_TIMEOUT_MS, DEFAULT_PROVIDER_TIMEOUT_MS, ProviderCallError } from "./providers.js";
@@ -7,9 +7,10 @@ import type { ChainConfig, ChatClient, ChatRequest, ClientFactory, ProviderConfi
 
 export type Outcome = "ok" | "timeout" | "network" | "http" | "empty" | "not-json" | "oversize" | "invalid" | "semantic" | "no-time";
 
-/** What happened with one provider. Only these four facts are kept (req 2.8). */
+/** What happened with one (provider, model) pair. Only these facts are kept (req 2.8); model names are not secret. */
 export interface Attempt {
   provider: ProviderName;
+  model: string;
   outcome: Outcome;
   ms: number;
   status?: number;
@@ -22,7 +23,7 @@ export interface ChainDeps {
 }
 
 export type ChainResult<T> =
-  | { ok: true; value: T; servedBy: ProviderName; attempts: Attempt[] }
+  | { ok: true; value: T; servedBy: ProviderName; model: string; attempts: Attempt[] }
   | { ok: false; attempts: Attempt[] };
 
 /** If less time than this is left in the chain, the remaining providers are skipped (req 2.3). */
@@ -106,8 +107,8 @@ async function tryProvider<T>(
 }
 
 /**
- * Tries the configured providers in order and returns the first reply that passes `check`.
- * Each provider is tried at most once; there are no retries (the next provider is the retry).
+ * Tries the configured (provider, model) pairs in order and returns the first reply that passes `check`.
+ * Each pair is tried at most once; there are no retries (the next pair is the retry).
  */
 export async function runChain<T>(
   req: ChatRequest,
@@ -122,25 +123,29 @@ export async function runChain<T>(
   const attempts: Attempt[] = [];
   const chainStart = now();
 
-  // Chain loop: one pass over the providers, in order, stopping at the first success.
+  // Chain loop: one pass over the (provider, model) pairs, in order, stopping at the first success.
   for (const [index, provider] of providers.entries()) {
-    // Time maths: a provider gets its own limit, or what is left of the chain, whichever is smaller.
-    // Example: chain 20 000 ms, provider 8 000 ms: the 1st gets 8 000, the 2nd 8 000, the 3rd min(8 000, 4 000) = 4 000.
+    // Time maths: a pair gets its own limit, or what is left of the chain, whichever is smaller.
+    // Example: chain 20 000 ms, limit 8 000 ms: the 1st gets 8 000, the 2nd 8 000, the 3rd min(8 000, 4 000) = 4 000.
+    // A 429 fails in a few ms, so the next model of the same provider still gets almost the whole budget.
     const remainingMs = chainTimeoutMs - (now() - chainStart);
     if (remainingMs < MIN_BUDGET_MS) {
-      // Not enough time left for a useful call: mark this provider and all later ones, call none of them.
-      for (const skipped of providers.slice(index)) attempts.push({ provider: skipped.name, outcome: "no-time", ms: 0 });
+      // Not enough time left for a useful call: mark this pair and all later ones, call none of them.
+      for (const skipped of providers.slice(index)) {
+        attempts.push({ provider: skipped.name, model: skipped.model, outcome: "no-time", ms: 0 });
+      }
       break;
     }
     const budgetMs = Math.min(providerTimeoutMs, remainingMs);
 
     const started = now();
     const result = await tryProvider(provider, req, check, budgetMs, factory);
-    const attempt: Attempt = { provider: provider.name, outcome: result.outcome, ms: Math.max(0, Math.round(now() - started)) };
+    const ms = Math.max(0, Math.round(now() - started));
+    const attempt: Attempt = { provider: provider.name, model: provider.model, outcome: result.outcome, ms };
     if (result.outcome !== "ok" && result.status !== undefined) attempt.status = result.status;
     attempts.push(attempt);
 
-    if (result.outcome === "ok") return { ok: true, value: result.value, servedBy: provider.name, attempts };
+    if (result.outcome === "ok") return { ok: true, value: result.value, servedBy: provider.name, model: provider.model, attempts };
   }
   return { ok: false, attempts };
 }

@@ -8,6 +8,7 @@ export type ProviderName = "gemini" | "openrouter" | "nvidia";
 /** The chain order: Gemini first, then OpenRouter, then NVIDIA. */
 export const PROVIDER_NAMES: readonly ProviderName[] = ["gemini", "openrouter", "nvidia"];
 
+/** One (provider, model) pair. A provider with 3 models is 3 entries that share the key and base URL. */
 export interface ProviderConfig {
   name: ProviderName;
   baseURL: string;
@@ -16,7 +17,7 @@ export interface ProviderConfig {
 }
 
 export interface ChainConfig {
-  providers: ProviderConfig[]; // configured providers, in chain order
+  providers: ProviderConfig[]; // one entry per (provider, model) pair, in chain order: all models of Gemini, then OpenRouter, then NVIDIA
   unconfigured: ProviderName[];
   providerTimeoutMs: number;
   chainTimeoutMs: number;
@@ -57,14 +58,35 @@ function readTimeout(value: string | undefined, fallback: number, min: number, m
   return Number.isSafeInteger(n) && n >= min && n <= max ? n : fallback;
 }
 
-/** The config of one provider, or undefined when the key or model is missing or the base URL is not a plain https URL. */
-function readProvider(name: ProviderName, env: Env): ProviderConfig | undefined {
+/** At most this many models are used per provider (added Nov 29: multiple models). */
+export const MAX_MODELS_PER_PROVIDER = 5;
+
+/** A model name is 1-200 printable ASCII characters with no whitespace (0x21-0x7e). */
+const MODEL_NAME = /^[\x21-\x7e]{1,200}$/;
+
+/**
+ * Reads a comma-separated model list, e.g. "gemini-a, gemini-b". Each entry is trimmed; empty, invalid and
+ * duplicate entries are dropped; the order is kept; at most 5 are returned (added Nov 29: multiple models).
+ */
+export function parseModelList(text: string | undefined): string[] {
+  const models: string[] = [];
+  for (const entry of (text ?? "").split(",")) {
+    const model = entry.trim();
+    if (!MODEL_NAME.test(model) || models.includes(model)) continue;
+    models.push(model);
+    if (models.length === MAX_MODELS_PER_PROVIDER) break;
+  }
+  return models;
+}
+
+/** One entry per model of one provider; an empty list when the key or all models are missing or the base URL is not a plain https URL. */
+function readProvider(name: ProviderName, env: Env): ProviderConfig[] {
   const prefix = name.toUpperCase();
   const apiKey = nonBlank(env[`${prefix}_API_KEY`]);
-  const model = nonBlank(env[`${prefix}_MODEL`]);
+  const models = parseModelList(env[`${prefix}_MODEL`]);
   const baseURL = nonBlank(env[`${prefix}_BASE_URL`]) ?? DEFAULT_BASE_URLS[name];
-  if (apiKey === undefined || model === undefined || !isHttpsUrl(baseURL)) return undefined;
-  return { name, baseURL, apiKey, model };
+  if (apiKey === undefined || models.length === 0 || !isHttpsUrl(baseURL)) return [];
+  return models.map((model) => ({ name, baseURL, apiKey, model }));
 }
 
 /** Reads the chain config from the env object that is passed in. Never throws. */
@@ -72,8 +94,8 @@ export function readChainConfig(env: Env): ChainConfig {
   const providers: ProviderConfig[] = [];
   const unconfigured: ProviderName[] = [];
   for (const name of PROVIDER_NAMES) {
-    const provider = readProvider(name, env);
-    if (provider) providers.push(provider);
+    const entries = readProvider(name, env);
+    if (entries.length > 0) providers.push(...entries);
     else unconfigured.push(name);
   }
   return {

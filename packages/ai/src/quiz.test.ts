@@ -13,7 +13,7 @@ import {
   settle,
   timeoutEnv,
 } from "./test-support/fake-client.js";
-import type { FakeCall, Script, Scripts } from "./test-support/fake-client.js";
+import type { FakeCall, MultiScripts, Script, Scripts } from "./test-support/fake-client.js";
 import { fixtureFiles, fixtureMap, QUIZ_CONTENTS, QUIZ_VARIANTS, validQuestions } from "./test-support/fixture.js";
 
 const ok: Script = { kind: "success", delayMs: 0 };
@@ -36,9 +36,10 @@ describe("generateQuiz examples", () => {
     const deps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, QUIZ_CONTENTS) };
     const { result: quiz } = await settle(generateQuiz(input(), deps));
     expect(quiz.servedBy).toBe("gemini");
+    expect(quiz.model).toBe("test-model-gemini");
     expect(quiz.questions).toHaveLength(5);
     expect(quiz.questions.every((q) => q.origin === "ai")).toBe(true);
-    expect(quiz.attempts).toEqual([{ provider: "gemini", outcome: "ok", ms: 0 }]);
+    expect(quiz.attempts).toEqual([{ provider: "gemini", model: "test-model-gemini", outcome: "ok", ms: 0 }]);
     expect(quiz.unconfigured).toEqual([]);
     expect(quiz.questions.map((q) => q.kind)).toEqual(["mcq", "mcq", "mcq", "what-if", "explain"]);
   });
@@ -52,10 +53,24 @@ describe("generateQuiz examples", () => {
     const deps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, QUIZ_CONTENTS) };
     const { result: quiz } = await settle(generateQuiz(input(), deps));
     expect(quiz.servedBy).toBe("structural");
+    expect("model" in quiz).toBe(false); // no model answered
     expect(quiz.attempts.map((a) => a.outcome)).toEqual(["http", "not-json", "semantic"]);
     const structural = generateStructuralQuestions(fixtureMap, { count: 5 });
     expect(quiz.questions).toEqual(structural.map((q) => ({ ...q, origin: "structural" })));
     expect(quiz.questions.length).toBeGreaterThan(0);
+  });
+
+  it("E14: Gemini model A is rate-limited (429), model B on the same key serves the quiz", async () => {
+    const scripts = { gemini: [{ kind: "http-429", delayMs: 5 }, ok], openrouter: [ok], nvidia: [ok] } satisfies MultiScripts;
+    const deps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, QUIZ_CONTENTS) };
+    const { result: quiz } = await settle(generateQuiz(input(), deps));
+    expect(quiz.servedBy).toBe("gemini");
+    expect(quiz.model).toBe("gemini-m1");
+    expect(quiz.attempts).toEqual([
+      { provider: "gemini", model: "gemini-m0", outcome: "http", ms: 5, status: 429 },
+      { provider: "gemini", model: "gemini-m1", outcome: "ok", ms: 0 },
+    ]);
+    expect(quiz.questions.every((q) => q.origin === "ai")).toBe(true);
   });
 
   it("E4: an empty env gives structural questions, no attempts and all providers unconfigured", async () => {

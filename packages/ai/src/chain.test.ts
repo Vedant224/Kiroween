@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fc from "fast-check";
 import { runChain } from "./chain.js";
 import type { ChainDeps } from "./chain.js";
-import { createOpenAiClientFactory, readChainConfig } from "./providers.js";
+import { createOpenAiClientFactory, PROVIDER_NAMES, readChainConfig } from "./providers.js";
 import type { ChainConfig, ChatRequest } from "./providers.js";
 import {
-  arbScripts,
+  arbMultiScripts,
   arbTimeouts,
   envFor,
   expectedAttempts,
@@ -43,9 +43,10 @@ describe("runChain examples", () => {
       ok: true,
       value: true,
       servedBy: "openrouter",
+      model: "test-model-openrouter",
       attempts: [
-        { provider: "gemini", outcome: "timeout", ms: 8_000 },
-        { provider: "openrouter", outcome: "ok", ms: 100 },
+        { provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 8_000 },
+        { provider: "openrouter", model: "test-model-openrouter", outcome: "ok", ms: 100 },
       ],
     });
     expect(elapsedMs).toBe(8_100);
@@ -61,9 +62,9 @@ describe("runChain examples", () => {
     const { result, elapsedMs } = await settle(runChain(req, simpleCheck, deps));
     expect(result.ok).toBe(false);
     expect(result.attempts).toEqual([
-      { provider: "gemini", outcome: "timeout", ms: 8_000 },
-      { provider: "openrouter", outcome: "timeout", ms: 8_000 },
-      { provider: "nvidia", outcome: "timeout", ms: 4_000 },
+      { provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 8_000 },
+      { provider: "openrouter", model: "test-model-openrouter", outcome: "timeout", ms: 8_000 },
+      { provider: "nvidia", model: "test-model-nvidia", outcome: "timeout", ms: 4_000 },
     ]);
     expect(calls.map((c) => [c.provider, c.timeoutMs])).toEqual([["gemini", 8_000], ["openrouter", 8_000], ["nvidia", 4_000]]);
     expect(elapsedMs).toBe(20_000);
@@ -75,9 +76,9 @@ describe("runChain examples", () => {
     const config = readChainConfig(envFor(scripts, { AI_CHAIN_TIMEOUT_MS: "16000" }));
     const { result } = await settle(runChain(req, simpleCheck, { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS, { calls }) }));
     expect(result.attempts).toEqual([
-      { provider: "gemini", outcome: "timeout", ms: 8_000 },
-      { provider: "openrouter", outcome: "timeout", ms: 8_000 },
-      { provider: "nvidia", outcome: "no-time", ms: 0 },
+      { provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 8_000 },
+      { provider: "openrouter", model: "test-model-openrouter", outcome: "timeout", ms: 8_000 },
+      { provider: "nvidia", model: "test-model-nvidia", outcome: "no-time", ms: 0 },
     ]);
     expect(calls.map((c) => c.provider)).toEqual(["gemini", "openrouter"]);
   });
@@ -89,9 +90,9 @@ describe("runChain examples", () => {
     const calls: FakeCall[] = [];
     const { result } = await settle(runChain(req, simpleCheck, { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS, { calls }) }));
     expect(result.attempts).toEqual([
-      { provider: "gemini", outcome: "empty", ms: 9_600 },
-      { provider: "openrouter", outcome: "no-time", ms: 0 },
-      { provider: "nvidia", outcome: "no-time", ms: 0 },
+      { provider: "gemini", model: "test-model-gemini", outcome: "empty", ms: 9_600 },
+      { provider: "openrouter", model: "test-model-openrouter", outcome: "no-time", ms: 0 },
+      { provider: "nvidia", model: "test-model-nvidia", outcome: "no-time", ms: 0 },
     ]);
     expect(calls.map((c) => c.provider)).toEqual(["gemini"]);
   });
@@ -103,7 +104,7 @@ describe("runChain examples", () => {
     try {
       const deps: ChainDeps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) };
       const { result } = await settle(runChain(req, check, deps));
-      expect(result.attempts[0]).toEqual({ provider: "gemini", outcome: "oversize", ms: 0 });
+      expect(result.attempts[0]).toEqual({ provider: "gemini", model: "test-model-gemini", outcome: "oversize", ms: 0 });
       expect(result.ok && result.servedBy).toBe("openrouter");
       expect(check).toHaveBeenCalledTimes(1); // only for OpenRouter's reply
       const parsedBigText = parse.mock.calls.some(([text]) => text === OVERSIZE_CONTENT);
@@ -131,9 +132,9 @@ describe("runChain examples", () => {
     expect(result).toEqual({
       ok: false,
       attempts: [
-        { provider: "gemini", outcome: "http", ms: 5, status: 429 },
-        { provider: "openrouter", outcome: "not-json", ms: 5 },
-        { provider: "nvidia", outcome: "semantic", ms: 5 },
+        { provider: "gemini", model: "test-model-gemini", outcome: "http", ms: 5, status: 429 },
+        { provider: "openrouter", model: "test-model-openrouter", outcome: "not-json", ms: 5 },
+        { provider: "nvidia", model: "test-model-nvidia", outcome: "semantic", ms: 5 },
       ],
     });
   });
@@ -143,13 +144,13 @@ describe("runChain examples", () => {
     const tieDeps: ChainDeps = { config: readChainConfig(envFor(tie)), clientFactory: fakeFactory(tie, SIMPLE_CONTENTS) };
     const tied = await settle(runChain(req, simpleCheck, tieDeps));
     expect(tied.result.ok && tied.result.servedBy).toBe("openrouter");
-    expect(tied.result.attempts[0]).toEqual({ provider: "gemini", outcome: "timeout", ms: 8_000 });
+    expect(tied.result.attempts[0]).toEqual({ provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 8_000 });
 
     const early = scriptsOf(ok(7_999), ok(100), ok());
     const earlyDeps: ChainDeps = { config: readChainConfig(envFor(early)), clientFactory: fakeFactory(early, SIMPLE_CONTENTS) };
     const served = await settle(runChain(req, simpleCheck, earlyDeps));
     expect(served.result.ok && served.result.servedBy).toBe("gemini");
-    expect(served.result.attempts).toEqual([{ provider: "gemini", outcome: "ok", ms: 7_999 }]);
+    expect(served.result.attempts).toEqual([{ provider: "gemini", model: "test-model-gemini", outcome: "ok", ms: 7_999 }]);
   });
 
   it("uses the default timeouts when a hand-made config has a zero, negative, NaN or infinite one (changed after review)", async () => {
@@ -159,9 +160,9 @@ describe("runChain examples", () => {
       const config: ChainConfig = { ...base, providerTimeoutMs: bad, chainTimeoutMs: bad };
       const { result } = await settle(runChain(req, simpleCheck, { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) }));
       expect(result.attempts).toEqual([
-        { provider: "gemini", outcome: "timeout", ms: 8_000 },
-        { provider: "openrouter", outcome: "timeout", ms: 8_000 },
-        { provider: "nvidia", outcome: "timeout", ms: 4_000 },
+        { provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 8_000 },
+        { provider: "openrouter", model: "test-model-openrouter", outcome: "timeout", ms: 8_000 },
+        { provider: "nvidia", model: "test-model-nvidia", outcome: "timeout", ms: 4_000 },
       ]);
     }
     // Only one bad value: the other one is kept.
@@ -207,6 +208,79 @@ describe("runChain examples", () => {
   });
 });
 
+// Several models per provider (added Nov 29: multiple models). Models are named `<provider>-m<i>` by the test helpers.
+describe("runChain with several models per provider", () => {
+  const multi = (gemini: Script[], openrouter: Script[], nvidia: Script[]) => ({ gemini, openrouter, nvidia });
+  const missing: Script[] = [{ kind: "missing-config", delayMs: 0 }];
+  const rateLimited: Script = { kind: "http-429", delayMs: 5 };
+
+  it("E14: Gemini model A returns 429, model B succeeds: servedBy gemini, model B, two attempts, B gets the full budget", async () => {
+    const scripts = multi([rateLimited, ok(100)], [ok()], [ok()]);
+    const calls: FakeCall[] = [];
+    const deps: ChainDeps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS, { calls }) };
+    const { result } = await settle(runChain(req, simpleCheck, deps));
+    expect(result).toEqual({
+      ok: true,
+      value: true,
+      servedBy: "gemini",
+      model: "gemini-m1",
+      attempts: [
+        { provider: "gemini", model: "gemini-m0", outcome: "http", ms: 5, status: 429 },
+        { provider: "gemini", model: "gemini-m1", outcome: "ok", ms: 100 },
+      ],
+    });
+    expect(calls.map((c) => [c.model, c.timeoutMs])).toEqual([["gemini-m0", 8_000], ["gemini-m1", 8_000]]);
+  });
+
+  it("tries every model of Gemini, then OpenRouter, then NVIDIA, each once, and reports the model that served", async () => {
+    const bad: Script = { kind: "bad-json", delayMs: 1 };
+    const scripts = multi([bad, bad], [bad], [bad, ok(7)]);
+    const { result } = await settle(runChain(req, simpleCheck, { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) }));
+    expect(result.attempts.map((a) => `${a.model}:${a.outcome}`)).toEqual([
+      "gemini-m0:not-json",
+      "gemini-m1:not-json",
+      "openrouter-m0:not-json",
+      "nvidia-m0:not-json",
+      "nvidia-m1:ok",
+    ]);
+    expect(result.ok && [result.servedBy, result.model]).toEqual(["nvidia", "nvidia-m1"]);
+  });
+
+  it("gives each model its own budget: two hanging models use 8 000 ms each, the third gets the last 4 000 ms", async () => {
+    const scripts = multi([hang, hang, hang], missing, missing);
+    const { result, elapsedMs } = await settle(runChain(req, simpleCheck, { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) }));
+    expect(result.attempts.map((a) => [a.model, a.outcome, a.ms])).toEqual([
+      ["gemini-m0", "timeout", 8_000],
+      ["gemini-m1", "timeout", 8_000],
+      ["gemini-m2", "timeout", 4_000],
+    ]);
+    expect(elapsedMs).toBe(20_000);
+  });
+
+  it("marks the models that do not fit in the chain time as `no-time`, with their model names, and calls none of them", async () => {
+    const scripts = multi([hang, hang, hang], [ok()], missing);
+    const calls: FakeCall[] = [];
+    const config = readChainConfig(envFor(scripts, { AI_CHAIN_TIMEOUT_MS: "16000" }));
+    const { result } = await settle(runChain(req, simpleCheck, { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS, { calls }) }));
+    expect(result.attempts.map((a) => [a.provider, a.model, a.outcome])).toEqual([
+      ["gemini", "gemini-m0", "timeout"],
+      ["gemini", "gemini-m1", "timeout"],
+      ["gemini", "gemini-m2", "no-time"],
+      ["openrouter", "openrouter-m0", "no-time"],
+    ]);
+    expect(calls.map((c) => c.model)).toEqual(["gemini-m0", "gemini-m1"]);
+  });
+
+  it("never puts the API key into the result, also when the model fails with an error that contains it", async () => {
+    const scripts = multi([{ kind: "network", delayMs: 1 }, rateLimited], missing, missing);
+    const key = "AIza-very-secret-key-1234567890";
+    const config = readChainConfig(envFor(scripts, {}, { gemini: key }));
+    const { result } = await settle(runChain(req, simpleCheck, { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) }));
+    expect(result.attempts).toHaveLength(2);
+    expect(JSON.stringify(result)).not.toContain(key);
+  });
+});
+
 // Real timers and the real `openai` client with a fetch that never answers: the SDK timeout, our abort and our race
 // all fire at the same moment, and the chain must report one `timeout` for it (changed after review).
 describe("runChain with the real openai client", () => {
@@ -240,33 +314,38 @@ describe("runChain with the real openai client", () => {
 });
 
 describe("runChain properties", () => {
-  it("P3: attempts follow the chain order, once each, none after the winner, none unconfigured, outcomes match the scripts", async () => {
+  it("P3: attempts follow provider-then-model order, once each, none after the winner, none unconfigured, outcomes match the scripts (1-3 models per provider)", async () => {
     await fc.assert(
-      fc.asyncProperty(arbScripts, arbTimeouts, async (scripts, t) => {
+      fc.asyncProperty(arbMultiScripts, arbTimeouts, async (scripts, t) => {
         const config = readChainConfig(envFor(scripts, timeoutEnv(t)));
         const deps: ChainDeps = { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) };
         const { result } = await settle(runChain(req, simpleCheck, deps));
         expect(result.attempts).toEqual(expectedAttempts(scripts, t));
-        const names = result.attempts.map((a) => a.provider);
-        expect(new Set(names).size).toBe(names.length);
-        expect(names).toEqual(config.providers.map((p) => p.name).slice(0, names.length));
+        // Every (provider, model) pair at most once, in the order of the config: all models of Gemini, then OpenRouter, then NVIDIA.
+        const pairs = result.attempts.map((a) => `${a.provider}/${a.model}`);
+        expect(new Set(pairs).size).toBe(pairs.length);
+        expect(pairs).toEqual(config.providers.map((p) => `${p.name}/${p.model}`).slice(0, pairs.length));
+        const order = result.attempts.map((a) => PROVIDER_NAMES.indexOf(a.provider));
+        expect(order).toEqual([...order].sort((a, b) => a - b));
         const winner = result.attempts.findIndex((a) => a.outcome === "ok");
         if (winner !== -1) expect(winner).toBe(result.attempts.length - 1);
         expect(result.ok).toBe(winner !== -1);
-        if (!result.ok) expect(names.length).toBe(config.providers.length);
+        if (result.ok) expect(result.model).toBe(result.attempts[winner]?.model);
+        if (!result.ok) expect(pairs.length).toBe(config.providers.length);
       }),
       { numRuns: 100 },
     );
   });
 
-  it("P4: the chain ends within its timeout and each attempt within the provider timeout, even if clients ignore the signal", async () => {
+  it("P4: the chain ends within its timeout and each attempt within the provider timeout, even with 1-3 models per provider and clients that ignore the signal", async () => {
     for (const ignoreSignal of [false, true]) {
       await fc.assert(
-        fc.asyncProperty(arbScripts, arbTimeouts, async (scripts, t) => {
+        fc.asyncProperty(arbMultiScripts, arbTimeouts, async (scripts, t) => {
           const config = readChainConfig(envFor(scripts, timeoutEnv(t)));
           const deps: ChainDeps = { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS, { ignoreSignal }) };
           const { result, elapsedMs } = await settle(runChain(req, simpleCheck, deps));
           expect(elapsedMs).toBeLessThanOrEqual(t.chainMs);
+          expect(result.attempts.reduce((sum, a) => sum + a.ms, 0)).toBeLessThanOrEqual(t.chainMs);
           for (const attempt of result.attempts) expect(attempt.ms).toBeLessThanOrEqual(t.providerMs);
           expect(result.attempts).toEqual(expectedAttempts(scripts, t));
         }),
@@ -275,10 +354,10 @@ describe("runChain properties", () => {
     }
   });
 
-  it("P5: an API key that appears in client error messages never appears in the result", async () => {
+  it("P5: an API key that appears in client error messages never appears in the result (multi-model path)", async () => {
     const arbKey = fc.string({ unit: "grapheme-ascii", minLength: 20, maxLength: 40 }).filter((s) => s.trim() === s);
     await fc.assert(
-      fc.asyncProperty(arbScripts, arbKey, arbKey, arbKey, async (scripts, k1, k2, k3) => {
+      fc.asyncProperty(arbMultiScripts, arbKey, arbKey, arbKey, async (scripts, k1, k2, k3) => {
         const keys = { gemini: k1, openrouter: k2, nvidia: k3 };
         const config = readChainConfig(envFor(scripts, {}, keys));
         const deps: ChainDeps = { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) };

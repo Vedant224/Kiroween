@@ -18,6 +18,8 @@ export interface QuizInput {
 export interface Quiz {
   questions: QuizItem[];
   servedBy: ProviderName | "structural";
+  /** The model that answered; left out when `servedBy` is `structural`. */
+  model?: string;
   attempts: Attempt[];
   unconfigured: ProviderName[];
 }
@@ -55,7 +57,7 @@ export async function generateQuiz(input: QuizInput, deps: ChainDeps): Promise<Q
   if (chain.ok) {
     // 3 or 4 AI questions are topped up with structural ones; 5 are used as they are.
     const questions = fillQuiz(onlyValid(chain.value), validStructural);
-    return { questions, servedBy: chain.servedBy, attempts: chain.attempts, unconfigured };
+    return { questions, servedBy: chain.servedBy, model: chain.model, attempts: chain.attempts, unconfigured };
   }
   return { questions: structuralItems(validStructural), servedBy: "structural", attempts: chain.attempts, unconfigured };
 }

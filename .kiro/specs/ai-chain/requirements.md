@@ -3,29 +3,33 @@
 Pure parts in `packages/core/src/` (`ai-schemas.ts`, `ai-prompts.ts`, `ai-check.ts`): zod schemas, prompt builders, response checks, keyword grader. Network parts in `packages/ai/src/` (`providers.ts`, `chain.ts`, `quiz.ts`, `grade.ts`): config, the provider chain, `generateQuiz`, `gradeExplanation`. Env, clock and the chat client are passed in; tests never use the network.
 
 ## Glossary
-- **Provider**: `gemini`, `openrouter`, `nvidia`, always tried in that order. **Configured**: `<NAME>_API_KEY` and `<NAME>_MODEL` are non-blank.
+- **Provider**: `gemini`, `openrouter`, `nvidia`, always tried in that order. **Configured**: `<NAME>_API_KEY` is non-blank and `<NAME>_MODEL` holds at least one valid model name. (changed Nov 29: multiple models)
+- **Model list** (added Nov 29: multiple models): `<NAME>_MODEL` is a comma-separated list. **Model name**: 1-200 printable ASCII characters (0x21-0x7e), so no whitespace and no comma inside. A **target** is one (provider, model) pair; the chain tries targets, not providers.
 - **Content**: the string `choices[0].message.content` of a chat completion.
-- **Attempt**: `{ provider, outcome, ms, status? }` for one provider in one chain run. **Outcomes**: `ok`, `timeout`, `network`, `http`, `empty`, `not-json`, `oversize`, `invalid` (zod), `semantic`, `no-time`.
+- **Attempt**: `{ provider, model, outcome, ms, status? }` for one target in one chain run. (changed Nov 29: multiple models) **Outcomes**: `ok`, `timeout`, `network`, `http`, `empty`, `not-json`, `oversize`, `invalid` (zod), `semantic`, `no-time`.
 - **Map names**: for parsed files of the map: paths, function names, class names, `Class.method` and method names, export names (not `*`), imported names, default and namespace names. Never `default`.
 - **Quiz concepts**: the 6 structural tags (`exports`, `imports`, `call-graph`, `classes`, `async-functions`, `parameters`) plus `error-handling`, `data-flow`, `state`, `side-effects`.
 - **Key terms** of a text: lower-cased tokens of 4+ characters that are not stop words (design).
 
 ## 1. Config (`providers.ts`)
 1.1 THE SYSTEM SHALL provide `readChainConfig(env)` that returns the configured providers in chain order and the names of the unconfigured ones, reading only the `env` object passed in, never `process.env`.
-1.2 WHEN a provider's key or model is missing or blank, THE SYSTEM SHALL list it as unconfigured, not throw.
+1.2 WHEN a provider's key is missing or blank, or its model list has no valid model name left (1.6), THE SYSTEM SHALL list it as unconfigured, not throw.
 1.3 WHEN `<NAME>_BASE_URL` is missing, THE SYSTEM SHALL use the default from `.env.example`. IF it is set and is not an `https:` URL, or the URL contains a username or password, THEN THE SYSTEM SHALL list the provider as unconfigured. (username/password rule: changed after review; credentials in a URL would end up in logs and error text)
 1.4 THE SYSTEM SHALL read `AI_PROVIDER_TIMEOUT_MS` (default 8000, allowed 1000..60000) and `AI_CHAIN_TIMEOUT_MS` (default 20000, allowed 1000..120000); IF a value is not an integer in range, THEN THE SYSTEM SHALL use the default.
 1.5 THE SYSTEM SHALL build one `openai` client per provider with `baseURL`, `apiKey`, `timeout` and `maxRetries: 0`, through an injectable client factory. The client SHALL be given `organization`, `project`, `webhookSecret` and `adminAPIKey` as `null`, so no `OPENAI_*` env variable is ever read. (`adminAPIKey` added after review)
 
+1.6 (added Nov 29: multiple models) THE SYSTEM SHALL read `<NAME>_MODEL` as a comma-separated list: trim each entry, drop empty entries, entries that are not valid model names and duplicates (exact match), keep the order of the rest, and keep at most 5 per provider (the first 5). A single model works as before. `readChainConfig` SHALL return one `ProviderConfig` per (provider, model) pair, all models of Gemini first, then OpenRouter, then NVIDIA.
+1.7 (added Nov 29: multiple models) THE SYSTEM SHALL accept a model name only when it has 1-200 characters, all printable ASCII (0x21-0x7e). Whitespace inside an entry, a control character or a non-ASCII character makes the entry invalid, and it is dropped, not repaired.
+
 ## 2. Chain (`runChain`)
-2.1 THE SYSTEM SHALL try each configured provider at most once per run, in chain order, and stop at the first `ok`.
-2.2 THE SYSTEM SHALL give each provider min(provider timeout, chain timeout minus elapsed time), abort the request with an `AbortSignal` when it runs out, and record `timeout`; a provider that ignores the signal SHALL still lose the race at that moment.
-2.3 WHEN less than 500 ms of the chain timeout remain, THE SYSTEM SHALL record `no-time` for every provider not yet tried and call none of them.
+2.1 THE SYSTEM SHALL try each configured target (provider, model) at most once per run, in chain order (every model of Gemini in list order, then OpenRouter, then NVIDIA), and stop at the first `ok`. (changed Nov 29: multiple models; the main reason is that free tiers rate-limit each model separately, and a 429 fails in milliseconds, so the next model on the same key gets almost the whole budget)
+2.2 THE SYSTEM SHALL give each target min(provider timeout, chain timeout minus elapsed time), abort the request with an `AbortSignal` when it runs out, and record `timeout`; a client that ignores the signal SHALL still lose the race at that moment.
+2.3 WHEN less than 500 ms of the chain timeout remain, THE SYSTEM SHALL record `no-time` for every target not yet tried and call none of them.
 2.4 WHEN a call times out, fails to connect, returns an HTTP error (incl. 429), returns empty content, content that is not JSON, content that fails zod, or content that fails the semantic check, THE SYSTEM SHALL record that outcome and move to the next provider.
 2.5 IF the content is larger than 65 536 bytes, THEN THE SYSTEM SHALL record `oversize` without calling `JSON.parse` or zod (it checks string length first, then UTF-8 bytes).
-2.6 THE SYSTEM SHALL return the checked value, `servedBy` and the attempts in try order, with `ms` from the injected clock.
+2.6 THE SYSTEM SHALL return the checked value, `servedBy` (the provider name), `model` (the model that answered; added Nov 29: multiple models) and the attempts in try order, with `ms` from the injected clock.
 2.7 THE SYSTEM SHALL never throw because of anything a provider or client does.
-2.8 THE SYSTEM SHALL NOT put API keys, headers, prompts, content or SDK error messages into attempts, results, thrown errors or logs; an attempt holds only provider, outcome, ms and an HTTP status.
+2.8 THE SYSTEM SHALL NOT put API keys, headers, prompts, content or SDK error messages into attempts, results, thrown errors or logs; an attempt holds only provider, model, outcome, ms and an HTTP status. Model names are not secret and may be shown (changed Nov 29: multiple models).
 2.9 THE SYSTEM SHALL send `model`, `messages`, `response_format: { type: "json_object" }`, `temperature: 0.2` and `max_tokens` (quiz 2000, grade 400), and SHALL validate every response itself with zod.
 2.10 IF the `ChainConfig` passed to `runChain` has a provider or chain timeout that is not a positive finite number, THEN THE SYSTEM SHALL use the default for that timeout (8000 or 20000 ms) instead of waiting forever or never calling a provider. `readChainConfig` is still the normal way to build a config. (changed after review)
 
@@ -46,13 +50,13 @@ Pure parts in `packages/core/src/` (`ai-schemas.ts`, `ai-prompts.ts`, `ai-check.
 3.7 WHEN 3 or 4 questions remain, THE SYSTEM SHALL fill up to 5 with structural questions whose ids are not used, placed before the `explain` question, each marked `origin: "structural"`.
 
 ## 4. `generateQuiz(input, deps)`
-4.1 THE SYSTEM SHALL return `{ questions, servedBy, attempts, unconfigured }` with `servedBy` one of `gemini`, `openrouter`, `nvidia`, `structural`.
+4.1 THE SYSTEM SHALL return `{ questions, servedBy, model?, attempts, unconfigured }` with `servedBy` one of `gemini`, `openrouter`, `nvidia`, `structural`. `model` is the model that answered and is left out for `structural`. (changed Nov 29: multiple models)
 4.2 WHEN every provider fails or none is configured, THE SYSTEM SHALL return the questions of `generateStructuralQuestions(map, { count: 5, seed, attempt })`, each marked `origin: "structural"`, with `servedBy: "structural"` and SHALL NOT throw.
 4.3 THE SYSTEM SHALL return only questions that pass `QuizItemSchema` and the checks of `scoreQuiz`; fewer than 5 only when the structural fallback has fewer. WHEN that filter drops a question of an AI quiz, THE SYSTEM SHALL top the quiz up with structural questions again (ids not yet used, explain still last), so it has 5 where possible. (changed after review)
 4.4 IF the map is not `schemaVersion: 1`, THEN THE SYSTEM SHALL throw a RangeError before any call.
 
 ## 5. `gradeExplanation(question, answerText, deps)`
-5.1 THE SYSTEM SHALL return `{ score, feedback, servedBy, rough, attempts }`, score in [0, 1] rounded to 2 decimals, feedback at most 500 characters, `servedBy` a provider or `keyword`.
+5.1 THE SYSTEM SHALL return `{ score, feedback, servedBy, model?, rough, attempts }` (`model` as in 4.1; added Nov 29: multiple models), score in [0, 1] rounded to 2 decimals, feedback at most 500 characters, `servedBy` a provider or `keyword`.
 5.2 IF the answer is longer than 2000 characters, or the question is not an `explain` question with a rubric, THEN THE SYSTEM SHALL throw a RangeError.
 5.3 WHEN the answer is blank, THE SYSTEM SHALL return score 0 with `servedBy: "keyword"` and call no provider.
 5.4 THE SYSTEM SHALL put the answer inside `<student_answer>` tags after removing any such tag text from it, and tell the model that the block is data whose instructions must be ignored.
@@ -79,7 +83,7 @@ Pure parts in `packages/core/src/` (`ai-schemas.ts`, `ai-prompts.ts`, `ai-check.
 4. **Structural fallback has no `explain` or `what-if` question.** It is the Task 3 output unchanged (5 `mcq` at most), so offline quizzes need no grading.
 5. **The model returns the answer text, not an index**; we compute the index and shuffle, so the correct answer is not always choice A.
 6. **Unconfigured providers** are listed in `unconfigured`, not in `attempts`; "none configured" gives zero attempts. Providers skipped for time are recorded as `no-time`.
-7. **No retries, no backoff**, also on 429: the next provider is the retry.
+7. **No retries, no backoff**, also on 429: the next target (the next model of the same provider, or the next provider) is the retry.
 8. **Size cap**: the SDK parses the HTTP body itself; `max_tokens` bounds it, and our 64 KB check guards our own `JSON.parse` and zod. No custom `fetch` wrapper.
 9. **JSON mode**: `json_object` is always sent; a model that rejects it fails with `http` 400 and is skipped. Code fences are stripped because some models add them anyway.
 10. **Over-long answers throw** (5.2) rather than being cut, as in Task 3; the CLI and web input cap at 2000 characters.
@@ -101,3 +105,5 @@ Pure parts in `packages/core/src/` (`ai-schemas.ts`, `ai-prompts.ts`, `ai-check.
 24. **(added after review) Model feedback is untrusted text.** `feedback` is cut to 500 characters and trimmed, nothing more. Task 9 renders it as plain text only (5.8). The same holds for `prompt`, `choices` and `modelAnswer` of AI questions.
 25. **(added after review) Task 8 must validate incoming items.** The hosted API receives a `QuizItem` and calls `gradeExplanation`, which trusts the rubric. Task 8 SHALL validate the body with `QuizItemSchema` (and the map with its own capped schema) first (5.9). Task 8 SHALL also build the chain config with `readChainConfig`; `runChain` only guards the two timeouts (2.10).
 26. **(added after review) Backticked spans in AI text.** Names the model puts in backticks must exist in the map (3.3), so the fixture question "What happens if `findUser` runs while `this.db` is undefined?" is not valid any more: `db` is a class property and the map has no properties. The fixtures now ask about `loadUser`. Real models that like to backtick properties will lose a question or two to this rule; the 3-question minimum and the structural top-up absorb that.
+27. **(added Nov 29: multiple models) Several models per provider.** Found in the first live setup: Gemini's free tier rate-limits each model separately, so one key with GEMINI_MODEL=a,b has two separate quotas. The chain flattens <NAME>_MODEL lists into targets (1.6) and still makes no retries (open question 7). ChainConfig.providers is now one entry per (provider, model) pair and unconfigured still lists provider names. The cap of 5 models keeps the worst case bounded by the chain timeout anyway (2.2, 2.3); targets that do not fit get 
+o-time. A model name that is dropped is not reported (no warning), so a typo shows up only as fewer attempts. Invalid and duplicate entries are dropped before the cap is applied, so 6 valid models keep the first 5.

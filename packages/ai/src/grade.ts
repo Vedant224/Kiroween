@@ -10,6 +10,8 @@ export interface Grade {
   score: number; // 0 to 1, at most 2 decimals
   feedback: string; // at most 500 characters
   servedBy: ProviderName | "keyword";
+  /** The model that answered; left out when `servedBy` is `keyword`. */
+  model?: string;
   /** True when the score comes from keyword matching, which is only a rough guess. */
   rough: boolean;
   attempts: Attempt[];
@@ -54,7 +56,7 @@ export async function gradeExplanation(question: QuizItem, answerText: string, d
   const chain = await runChain(request, (json) => checkGrade(json, rubric, answerText), deps);
   if (chain.ok) {
     const { score, feedback } = chain.value;
-    return { score, feedback, servedBy: chain.servedBy, rough: false, attempts: chain.attempts };
+    return { score, feedback, servedBy: chain.servedBy, model: chain.model, rough: false, attempts: chain.attempts };
   }
   return gradeByKeywords(rubric, answerText, chain.attempts);
 }

@@ -2,7 +2,14 @@
 // Network I/O lives here; the schemas, prompts and checks it uses live in @seance/core.
 export { runChain } from "./chain.js";
 export type { Attempt, ChainDeps, ChainResult, Outcome } from "./chain.js";
-export { createOpenAiClientFactory, PROVIDER_NAMES, ProviderCallError, readChainConfig } from "./providers.js";
+export {
+  createOpenAiClientFactory,
+  MAX_MODELS_PER_PROVIDER,
+  parseModelList,
+  PROVIDER_NAMES,
+  ProviderCallError,
+  readChainConfig,
+} from "./providers.js";
 export type {
   ChainConfig,
   ChatClient,

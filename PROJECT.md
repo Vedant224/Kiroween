@@ -58,6 +58,7 @@ docs/           KIRO_USAGE.md, usage-log.md
 - Model text is untrusted (Task 4 review): `feedback`, prompts, choices and `modelAnswer` come from the model. Task 9 renders them as plain text only, never HTML or Markdown.
 - Only parsed JS/TS files of the map are sent to the AI as excerpts (max 24 KB); secrets inside source code are not scrubbed, so the README must say that code is sent.
 - Use `npm test`, `npm run test:ai` and `npm run typecheck`: they build `@seance/core` first, because `@seance/ai` imports core's `dist`.
+- Several models per provider (added Nov 29): `<NAME>_MODEL` may be a comma-separated list (max 5, trimmed, deduplicated, printable ASCII without spaces). The chain tries every model of Gemini, then OpenRouter, then NVIDIA, each pair once with its own budget; results and attempts carry `model` next to `servedBy`. Reason: free tiers rate-limit per model, and a 429 fails fast.
 - Task 8 reminder: the hosted API must validate an incoming `StructureMap` with a zod schema with caps (for example 50 files, 500 entries per list, 200 chars per name, `schemaVersion: 1`) before calling `generateStructuralQuestions`, which trusts its input. It must also validate an incoming `QuizItem` with `QuizItemSchema` before `gradeExplanation`, which trusts the rubric, and build its chain config with `readChainConfig`.
 - npm 12.2.3 crashes on install in this repo; use `npx -y npm@11.21.3 install` until that's fixed.
 

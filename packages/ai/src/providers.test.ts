@@ -1,6 +1,14 @@
 // Tests for providers.ts: config reading (E9) and the real `openai` client with an injected fetch (E10). No network.
 import { describe, expect, it } from "vitest";
-import { createOpenAiClientFactory, ProviderCallError, readChainConfig, type ProviderConfig } from "./providers.js";
+import fc from "fast-check";
+import {
+  createOpenAiClientFactory,
+  MAX_MODELS_PER_PROVIDER,
+  parseModelList,
+  ProviderCallError,
+  readChainConfig,
+  type ProviderConfig,
+} from "./providers.js";
 
 const FULL_ENV = {
   GEMINI_API_KEY: "g-key",
@@ -68,6 +76,74 @@ describe("readChainConfig", () => {
     }
     expect(readChainConfig({ AI_CHAIN_TIMEOUT_MS: "120001" }).chainTimeoutMs).toBe(20_000);
     expect(readChainConfig({ AI_CHAIN_TIMEOUT_MS: "120000" }).chainTimeoutMs).toBe(120_000);
+  });
+
+  // Several models per provider (added Nov 29: multiple models).
+  const modelsOf = (env: Record<string, string | undefined>, name: string) =>
+    readChainConfig({ ...FULL_ENV, ...env }).providers.filter((p) => p.name === name).map((p) => p.model);
+
+  it("reads a comma-separated model list in order: one entry per model, all sharing the key and base URL", () => {
+    const config = readChainConfig({ ...FULL_ENV, GEMINI_MODEL: "gemini-a,gemini-b", NVIDIA_MODEL: "nv-1,nv-2" });
+    expect(config.providers.map((p) => [p.name, p.model])).toEqual([
+      ["gemini", "gemini-a"],
+      ["gemini", "gemini-b"],
+      ["openrouter", "or-model"],
+      ["nvidia", "nv-1"],
+      ["nvidia", "nv-2"],
+    ]);
+    expect(config.providers.slice(0, 2).map((p) => [p.apiKey, p.baseURL])).toEqual([
+      ["g-key", "https://generativelanguage.googleapis.com/v1beta/openai/"],
+      ["g-key", "https://generativelanguage.googleapis.com/v1beta/openai/"],
+    ]);
+    expect(config.unconfigured).toEqual([]);
+  });
+
+  it("trims entries and drops empty entries and duplicates, keeping the order of the first occurrence", () => {
+    expect(modelsOf({ GEMINI_MODEL: "  gemini-a , gemini-b,, ,gemini-a,\tgemini-c\n,gemini-b," }, "gemini")).toEqual([
+      "gemini-a",
+      "gemini-b",
+      "gemini-c",
+    ]);
+    expect(modelsOf({ GEMINI_MODEL: "just-one" }, "gemini")).toEqual(["just-one"]);
+    expect(parseModelList(undefined)).toEqual([]);
+    expect(parseModelList(" , ,")).toEqual([]);
+  });
+
+  it("keeps at most 5 models per provider (the first 5)", () => {
+    const six = ["m1", "m2", "m3", "m4", "m5", "m6"];
+    expect(modelsOf({ GEMINI_MODEL: six.join(",") }, "gemini")).toEqual(six.slice(0, 5));
+    expect(MAX_MODELS_PER_PROVIDER).toBe(5);
+    // Duplicates and invalid entries do not use up places: 5 valid models remain.
+    expect(parseModelList("m1,m1,bad name,m2,m3,é,m4,m5,m6")).toEqual(["m1", "m2", "m3", "m4", "m5"]);
+  });
+
+  it("drops invalid model names: whitespace inside, non-ASCII, control characters, over 200 characters", () => {
+    const longest = "a".repeat(200);
+    const tooLong = "a".repeat(201);
+    const list = ["ok-1", "has space", "tab\tinside", "caf\u00e9", "zero\u200bwidth", "ctrl\u0001char", tooLong, longest, "models/gemini-2.5-flash:free"];
+    expect(parseModelList(list.join(","))).toEqual(["ok-1", longest, "models/gemini-2.5-flash:free"]);
+  });
+
+  it("lists a provider as unconfigured when no valid model name is left", () => {
+    const config = readChainConfig({ ...FULL_ENV, GEMINI_MODEL: "bad name, ,caf\u00e9", OPENROUTER_MODEL: " , ," });
+    expect(config.providers.map((p) => p.name)).toEqual(["nvidia"]);
+    expect(config.unconfigured).toEqual(["gemini", "openrouter"]);
+  });
+
+  it("property: the model list is at most 5 unique valid names, in the order of first appearance", () => {
+    const arbEntry = fc.oneof(fc.string({ maxLength: 12 }), fc.constantFrom("a", "b", "c", "m-1", " m-2 ", "x y"));
+    fc.assert(
+      fc.property(fc.array(arbEntry, { maxLength: 12 }), (entries) => {
+        const models = parseModelList(entries.join(","));
+        expect(models.length).toBeLessThanOrEqual(5);
+        expect(new Set(models).size).toBe(models.length);
+        for (const model of models) expect(model).toMatch(/^[\x21-\x7e]{1,200}$/);
+        const parts = entries.join(",").split(",").map((part) => part.trim());
+        const positions = models.map((m) => parts.indexOf(m));
+        expect(positions).toEqual([...positions].sort((a, b) => a - b));
+      }),
+      { numRuns: 100 },
+    );
   });
 
   it("reads only the env object it is given, not process.env", () => {

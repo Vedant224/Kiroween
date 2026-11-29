@@ -46,8 +46,10 @@ export function buildGradeMessages(question: QuizItem, answer: string): ChatMess
 
 // ai/providers.ts
 export type ProviderName = "gemini" | "openrouter" | "nvidia";
-export interface ProviderConfig { name: ProviderName; baseURL: string; apiKey: string; model: string }
-export interface ChainConfig { providers: ProviderConfig[]; unconfigured: ProviderName[]; providerTimeoutMs: number; chainTimeoutMs: number }
+export interface ProviderConfig { name: ProviderName; baseURL: string; apiKey: string; model: string }  // one (provider, model) pair (changed Nov 29: multiple models)
+export interface ChainConfig { providers: ProviderConfig[]; unconfigured: ProviderName[]; providerTimeoutMs: number; chainTimeoutMs: number } // providers = one entry per pair, in chain order
+export const MAX_MODELS_PER_PROVIDER = 5;                                    // added Nov 29: multiple models
+export function parseModelList(text: string | undefined): string[];         // added Nov 29: multiple models
 export function readChainConfig(env: Readonly<Record<string, string | undefined>>): ChainConfig;
 export interface ChatRequest { messages: ChatMessage[]; maxTokens: number }
 export interface ChatClient { complete(req: ChatRequest, signal: AbortSignal): Promise<string | null> }
@@ -57,26 +59,29 @@ export function createOpenAiClientFactory(opts?: { fetch?: typeof fetch }): Clie
 
 // ai/chain.ts
 export type Outcome = "ok" | "timeout" | "network" | "http" | "empty" | "not-json" | "oversize" | "invalid" | "semantic" | "no-time";
-export interface Attempt { provider: ProviderName; outcome: Outcome; ms: number; status?: number }
+export interface Attempt { provider: ProviderName; model: string; outcome: Outcome; ms: number; status?: number }   // model added Nov 29: multiple models
 export interface ChainDeps { config: ChainConfig; clientFactory?: ClientFactory; now?: () => number }
-export type ChainResult<T> = { ok: true; value: T; servedBy: ProviderName; attempts: Attempt[] } | { ok: false; attempts: Attempt[] };
+export type ChainResult<T> = { ok: true; value: T; servedBy: ProviderName; model: string; attempts: Attempt[] } | { ok: false; attempts: Attempt[] };  // model added Nov 29
 export function runChain<T>(req: ChatRequest, check: (json: unknown) => Checked<T>, deps: ChainDeps): Promise<ChainResult<T>>;
 
 // ai/quiz.ts and ai/grade.ts
 export interface QuizInput { map: StructureMap; files: SourceFile[]; seed?: number; attempt?: number }
-export interface Quiz { questions: QuizItem[]; servedBy: ProviderName | "structural"; attempts: Attempt[]; unconfigured: ProviderName[] }
+export interface Quiz { questions: QuizItem[]; servedBy: ProviderName | "structural"; model?: string; attempts: Attempt[]; unconfigured: ProviderName[] }  // model added Nov 29
 export function generateQuiz(input: QuizInput, deps: ChainDeps): Promise<Quiz>;
-export interface Grade { score: number; feedback: string; servedBy: ProviderName | "keyword"; rough: boolean; attempts: Attempt[] }
+export interface Grade { score: number; feedback: string; servedBy: ProviderName | "keyword"; model?: string; rough: boolean; attempts: Attempt[] }  // model added Nov 29
 export function gradeExplanation(question: QuizItem, answerText: string, deps: ChainDeps): Promise<Grade>;
 ```
 
+## Model lists (added Nov 29: multiple models; req 1.6, 1.7)
+`parseModelList(text)`: `text.split(",")`; for each entry `trim()`; keep it when it matches `/^[\x21-\x7e]{1,200}$/` and is not already kept (exact, case-sensitive); stop at 5 kept. `readProvider(name, env)` returns `[]` when the key is blank, the base URL is not plain https, or the list is empty; else one `{ name, baseURL, apiKey, model }` per model. `readChainConfig` appends these in provider order, so `providers` is already the flat list of targets and `runChain` needs no new loop: only `model` is copied into every attempt and into the success result. `servedBy` stays the provider name. Why: free tiers rate-limit per model (HTTP 429); a 429 fails in milliseconds, so the next model on the same key gets almost the whole budget. Worst case with 3 providers x 5 models is still bounded by the chain timeout, and targets that do not fit get `no-time`.
+
 ## `runChain` algorithm (req 2.1-2.8)
-1. `start = now()`. For each provider `p` in `config.providers`:
-2. `remaining = chainTimeoutMs - (now() - start)`. If `remaining < 500`: push `{ p, "no-time", 0 }` for `p` and every later provider; stop.
+1. `start = now()`. For each target `p` (provider, model pair) in `config.providers`:
+2. `remaining = chainTimeoutMs - (now() - start)`. If `remaining < 500`: push `{ p, "no-time", 0 }` for `p` and every later target; stop.
 3. `budget = min(providerTimeoutMs, remaining)`. New `AbortController`; `setTimeout(() => abort(), budget)`. Client from `clientFactory(p, budget)`.
 4. `content = await Promise.race([client.complete(req, signal), abortedPromise])` in try/catch; `clearTimeout` in `finally`. Our abort fired -> `timeout`; `ProviderCallError` -> its kind (+ status); any other thrown value -> `network`.
 5. Null or blank -> `empty`. `content.length > 65_536`, or UTF-8 bytes > 65_536 -> `oversize` (no parse). `extractJson` -> `not-json`. `check(json)` -> `invalid` / `semantic` / `ok`.
-6. Push `{ provider, outcome, ms: Math.round(now() - t0), status? }`. On `ok` return; after the loop return `{ ok: false, attempts }`.
+6. Push `{ provider, model, outcome, ms: Math.round(now() - t0), status? }`. On `ok` return `{ ok: true, value, servedBy: provider, model, attempts }`; after the loop return `{ ok: false, attempts }`.
 
 `setTimeout`, `AbortController` and `Date.now` (default `now`) are all faked by `vi.useFakeTimers()`. The race in step 4 bounds time even when a fake or real client ignores the signal.
 
@@ -103,6 +108,8 @@ export function gradeExplanation(question: QuizItem, answerText: string, deps: C
 Reviewer notes (changed after review): `feedback`, `prompt`, `choices` and `modelAnswer` are untrusted text and are shown as plain text only (Task 9). Task 8 validates an incoming `QuizItem` with `QuizItemSchema` before `gradeExplanation`, and builds its config with `readChainConfig`. `gradeExplanation`: check input (5.2), blank -> keyword path; `runChain` with `checkGrade`; on failure `keywordGrade`.
 
 ## Correctness properties (fast-check, `numRuns` 100)
+(Changed Nov 29: multiple models. The chain properties P3-P5 use `arbMultiScripts`: each provider is `missing-config` or has 1-3 scripts, one per model; models are named `<provider>-m<i>`. P3 also asserts that attempts are in provider-then-model order and carry the right model, P4 that total simulated time stays within the chain cap, P5 that the key is absent from results of the multi-model path. The quiz and grade properties keep the one-model `arbScripts`.)
+
 Generator `arbScript`: for each of the 3 providers one of `success | timeout | network | http(429|500) | empty | bad-json | zod-fail | oversize | semantic-fail | missing-config`, plus a delay 0..10 000 ms. The fake client resolves after the delay with content made for that outcome (valid content built from the fixture map). (Changed after review: the `success` content of the quiz properties is also drawn from several replies: a full valid quiz, a partial quiz with 3 or 4 valid questions, and a reply with invalid items mixed in, not always the same valid set.) Fake timers; `now` = `Date.now`.
 
 | # | Property | Req |
@@ -132,4 +139,5 @@ Generator `arbScript`: for each of the 3 providers one of `success | timeout | n
 - **E11** (after review) `extractJson` on several 64 KB pathological inputs (many backticks, ```` ```aaa… ````, a fence with no end, CRLF runs) -> each under 50 ms.
 - **E12** (after review) Tie: `delayMs` equal to the budget is a `timeout`. `runChain` with the real `createOpenAiClientFactory({ fetch: hangingFetch })` and a 1 s / 1.5 s config ends with `timeout` at the budget, so the abort and the race agree.
 - **E13** (after review) `readChainConfig` with a base URL that has a username or password -> unconfigured. `runChain` with timeouts `0`, `-1`, `NaN`, `Infinity` -> the defaults are used.
+- **E14** (added Nov 29: multiple models) `GEMINI_MODEL=a,b`: model `a` returns 429 after 5 ms, model `b` succeeds -> `servedBy: "gemini"`, `model: "b"`, attempts `[a http 429, b ok]`, and `b` got a budget of 8 000 ms. Model lists: `" a , b,,a ,  "` -> `[a, b]`; 6 valid models -> first 5; names with a space, a non-ASCII character, a control character or 201 characters are dropped; a list with no valid name makes the provider unconfigured. Order across providers: all models of Gemini, then OpenRouter, then NVIDIA; `no-time` entries carry their model.
 - **E10** Adapter: real `OpenAI` client with an injected `fetch` returning 429, then 200 with content, then a hang -> `http` 429, content, `timeout`. No network.
