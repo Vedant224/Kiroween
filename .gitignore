@@ -4,6 +4,9 @@ dist/
 coverage/
 *.tsbuildinfo
 
+# Test run reports (.vitest/json/output.json: a vitest JSON reporter file, not written by any config in this repo,
+# so it comes from the editor or tool that runs the tests)
+.vitest/
 # Secrets: never commit real keys. .env.example is the template.
 .env
 .env.*

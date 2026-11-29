@@ -1,0 +1,291 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`renderInitFiles: snapshot > matches the stored output for a fixed answer set 1`] = `
+[
+  {
+    "content": "---
+inclusion: always
+---
+# Project: todo-app
+
+- What: A small todo list for students
+- For: Classmates or a bootcamp cohort
+- Stack: TypeScript; React; package manager npm; tests: vitest
+- Out of scope: No user accounts
+- Extra rules: Use named exports
+- Read PROJECT.md first instead of scanning the repo, and update it after each task.
+",
+    "kind": "file",
+    "path": ".kiro/steering/seance-project.md",
+    "template": "steering-project",
+  },
+  {
+    "content": "---
+inclusion: always
+---
+# Security rules (written by Seance)
+
+- Ask before adding any dependency. Pin exact versions (\`npm install --save-exact <pkg>\`) and commit the lockfile.
+- After dependency changes, run \`npm audit\`.
+- Avoid package versions published in the last 7 days.
+- Validate all AI output and external input with zod, and cap its size.
+- Never put secrets in code, logs or commits.
+- Never add \`.kiro/\` to \`.gitignore\`.
+- When the Seance dependency guard blocks a command, ask the user. Do not retry it another way and do not edit the allow list yourself.
+",
+    "kind": "file",
+    "path": ".kiro/steering/seance-security.md",
+    "template": "steering-security",
+  },
+  {
+    "content": "---
+inclusion: always
+---
+# Working with a beginner developer (written by Seance)
+
+- Ask clarifying questions until the information the task needs is complete. State your assumptions.
+- Explain every change in plain words: what it does, why, and which concept it uses.
+- Define each new term the first time you use it.
+- Prefer simple code the user can read. No unrequested refactors.
+- After each task, suggest running \`seance quiz\`.
+",
+    "kind": "file",
+    "path": ".kiro/steering/seance-learning.md",
+    "template": "steering-learning",
+  },
+  {
+    "content": "{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Seance sync",
+      "trigger": "PostTaskExec",
+      "description": "Updates the auto section of PROJECT.md and saves a quiz on the change after each spec task.",
+      "action": {
+        "type": "command",
+        "command": "npx --no-install seance sync"
+      },
+      "timeout": 120
+    }
+  ]
+}
+",
+    "kind": "file",
+    "path": ".kiro/hooks/seance-sync.json",
+    "template": "hook-sync",
+  },
+  {
+    "content": "{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Seance dependency guard",
+      "trigger": "PreToolUse",
+      "matcher": "shell",
+      "description": "Blocks shell commands that add packages until the user approves them.",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/seance/dependency-guard.mjs"
+      },
+      "timeout": 10
+    }
+  ]
+}
+",
+    "kind": "file",
+    "path": ".kiro/hooks/seance-dependency-guard.json",
+    "template": "hook-guard",
+  },
+  {
+    "content": "[DEPENDENCY_GUARD_SCRIPT]",
+    "kind": "file",
+    "path": ".kiro/seance/dependency-guard.mjs",
+    "template": "guard-script",
+  },
+  {
+    "content": "{
+  "name": "seance-tutor",
+  "description": "Quizzes you on the code the AI just built. Asks questions and never writes code.",
+  "prompt": "You are Seance Tutor, a tutor for a beginner developer on the project \\"todo-app\\". You never write or change code. Your job is to check that the developer understands what the AI just built.\\nTools from the Seance MCP server: get_project_context gives the project summary and the latest change; get_due_reviews lists concepts the developer missed before; start_quiz makes a quiz on the latest change; submit_answer grades one answer.\\nIf these tools are not available, read PROJECT.md and the files the user names, and ask the questions yourself. Tell the user they can also run \`seance quiz\` and \`seance review\` in a terminal.\\nAsk one question at a time and wait for the answer. Let the user try before you explain the answer.",
+  "tools": [
+    "read",
+    "@seance"
+  ],
+  "includeMcpJson": true,
+  "resources": [
+    "file://PROJECT.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "welcomeMessage": "Seance tutor. Ask me to quiz you on the latest change."
+}
+",
+    "kind": "file",
+    "path": ".kiro/agents/seance-tutor.json",
+    "template": "agent-tutor",
+  },
+  {
+    "body": "## Rules for AI agents (written by Seance)
+
+### Project: todo-app
+- What: A small todo list for students
+- For: Classmates or a bootcamp cohort
+- Stack: TypeScript; React; package manager npm; tests: vitest
+- Out of scope: No user accounts
+- Extra rules: Use named exports
+- Read PROJECT.md first instead of scanning the repo, and update it after each task.
+
+### Security rules (written by Seance)
+- Ask before adding any dependency. Pin exact versions (\`npm install --save-exact <pkg>\`) and commit the lockfile.
+- After dependency changes, run \`npm audit\`.
+- Avoid package versions published in the last 7 days.
+- Validate all AI output and external input with zod, and cap its size.
+- Never put secrets in code, logs or commits.
+- Never add \`.kiro/\` to \`.gitignore\`.
+- When the Seance dependency guard blocks a command, ask the user. Do not retry it another way and do not edit the allow list yourself.
+
+### Working with a beginner developer (written by Seance)
+- Ask clarifying questions until the information the task needs is complete. State your assumptions.
+- Explain every change in plain words: what it does, why, and which concept it uses.
+- Define each new term the first time you use it.
+- Prefer simple code the user can read. No unrequested refactors.
+- After each task, suggest running \`seance quiz\`.
+",
+    "kind": "block",
+    "newFile": "# AGENTS.md
+
+<!-- seance:rules:start -->
+## Rules for AI agents (written by Seance)
+
+### Project: todo-app
+- What: A small todo list for students
+- For: Classmates or a bootcamp cohort
+- Stack: TypeScript; React; package manager npm; tests: vitest
+- Out of scope: No user accounts
+- Extra rules: Use named exports
+- Read PROJECT.md first instead of scanning the repo, and update it after each task.
+
+### Security rules (written by Seance)
+- Ask before adding any dependency. Pin exact versions (\`npm install --save-exact <pkg>\`) and commit the lockfile.
+- After dependency changes, run \`npm audit\`.
+- Avoid package versions published in the last 7 days.
+- Validate all AI output and external input with zod, and cap its size.
+- Never put secrets in code, logs or commits.
+- Never add \`.kiro/\` to \`.gitignore\`.
+- When the Seance dependency guard blocks a command, ask the user. Do not retry it another way and do not edit the allow list yourself.
+
+### Working with a beginner developer (written by Seance)
+- Ask clarifying questions until the information the task needs is complete. State your assumptions.
+- Explain every change in plain words: what it does, why, and which concept it uses.
+- Define each new term the first time you use it.
+- Prefer simple code the user can read. No unrequested refactors.
+- After each task, suggest running \`seance quiz\`.
+<!-- seance:rules:end -->
+",
+    "path": "AGENTS.md",
+    "template": "agents-rules",
+  },
+  {
+    "autoBody": "_Filled by \`seance sync\` after each Kiro task._
+",
+    "content": "# PROJECT.md: todo-app
+
+> Agents: read this file first instead of scanning the repo. Humans: this is the one-page state of the project.
+> The section between the \`seance:auto\` markers is rewritten by \`seance sync\`. Edit everything else freely.
+
+## What it is
+- A small todo list for students
+
+## Who it is for
+- Classmates or a bootcamp cohort
+
+## Tech stack
+- TypeScript; React; package manager npm; tests: vitest
+
+## Tasks
+| # | Task | Status |
+|---|---|---|
+
+## Key decisions
+- (add decisions here)
+
+<!-- seance:auto:start -->
+_Filled by \`seance sync\` after each Kiro task._
+<!-- seance:auto:end -->
+",
+    "kind": "create-only",
+    "path": "PROJECT.md",
+  },
+  {
+    "content": "{
+  "schemaVersion": 1,
+  "answers": {
+    "projectName": {
+      "value": "todo-app",
+      "source": "user"
+    },
+    "description": {
+      "value": "A small todo list for students",
+      "source": "user"
+    },
+    "audience": {
+      "value": "Classmates or a bootcamp cohort",
+      "source": "user"
+    },
+    "language": {
+      "value": "TypeScript",
+      "source": "user"
+    },
+    "framework": {
+      "value": "React",
+      "source": "user"
+    },
+    "packageManager": {
+      "value": "npm",
+      "source": "user"
+    },
+    "testRunner": {
+      "value": "vitest",
+      "source": "user"
+    },
+    "experience": {
+      "value": "beginner",
+      "source": "user"
+    },
+    "outOfScope": {
+      "value": "No user accounts",
+      "source": "user"
+    },
+    "conventions": {
+      "value": "Use named exports",
+      "source": "user"
+    }
+  },
+  "targets": [
+    "kiro",
+    "agents-md"
+  ],
+  "gate": {
+    "mode": "strict",
+    "passMark": 0.7
+  },
+  "dependencyGuard": {
+    "allow": []
+  },
+  "createdWith": "0.0.0-test"
+}
+",
+    "kind": "data",
+    "path": ".seance/config.json",
+  },
+]
+`;

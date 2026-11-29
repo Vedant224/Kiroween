@@ -81,3 +81,31 @@ untracked: 0
 (no uncommitted changes)
 untracked: 0
 ```
+## 2026-11-29T14:29:24.259Z (session sess_106)
+
+```
+(no uncommitted changes)
+untracked: 0
+```
+## 2026-11-29T14:50:27.913Z (session sess_106)
+
+```
+docs/usage-log.md | 6 ++++++
+ 1 file changed, 6 insertions(+)
+untracked: 0
+```
+## 2026-11-29T18:16:37.336Z (session sess_106)
+
+```
+.gitignore                      |   3 +
+ .kiro/steering/tech.md          |   2 +-
+ PROJECT.md                      |  18 +-
+ docs/KIRO_USAGE.md              |  14 ++
+ docs/usage-log.md               |  13 ++
+ package-lock.json               | 446 +++++++++++++++++++++++++++++++++++++++-
+ package.json                    |   5 +-
+ packages/core/src/index.test.ts |  29 +++
+ packages/core/src/index.ts      |  43 +++-
+ 9 files changed, 551 insertions(+), 22 deletions(-)
+untracked: 33 file(s)
+```

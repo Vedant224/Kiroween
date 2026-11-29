@@ -1,6 +1,7 @@
 // Public entry point for @seance/core.
 // Re-exports the review engine (sm2, gate, scoring) and the structure map with its question generator.
 // Task 4 adds the AI schemas, prompt builders and response checks (no network here; that is @seance/ai).
+// Task 5 (`seance init`) adds markers, the manifest, write decisions, the checklist and project detection.
 
 export { MAX_INTERVAL_DAYS, newCard, nextReview } from "./sm2.js";
 export type { Card, Quality } from "./sm2.js";
@@ -38,14 +39,34 @@ export { checkAiQuiz, checkGrade, extractJson, fillQuiz, keyTerms, keywordGrade,
 export type { CheckFailure, Checked } from "./ai-check.js";
 export { buildGradeMessages, buildQuizMessages, selectExcerpts, summarizeMap } from "./ai-prompts.js";
 export type { ChatMessage, Excerpt } from "./ai-prompts.js";
-
-/** Markers that delimit the auto-generated sections of PROJECT.md. */
-export const AUTO_START = "<!-- seance:auto:start -->";
-export const AUTO_END = "<!-- seance:auto:end -->";
-
-/** Returns true when the text contains a well-formed auto section (start before end). */
-export function hasAutoSection(text: string): boolean {
-  const start = text.indexOf(AUTO_START);
-  if (start === -1) return false;
-  return text.indexOf(AUTO_END, start + AUTO_START.length) !== -1;
-}
+export {
+  AUTO_END,
+  AUTO_START,
+  RULES_END,
+  RULES_START,
+  appendBlock,
+  findBlock,
+  hasAutoSection,
+  replaceBlockBody,
+} from "./markers.js";
+export type { BlockState } from "./markers.js";
+export { MAX_MANIFEST_RECORDS, ManifestSchema, SeanceConfigSchema, TEMPLATE_VERSION, firstIssuePath } from "./seance-config.js";
+export type { InitSettings, Manifest, ManifestRecord, SeanceConfig, Target } from "./seance-config.js";
+export { MANIFEST_PATH, contentHash, decideFileWrite, normaliseForHash, planInit } from "./write-plan.js";
+export type { Existing, FileAction, InitPlan, PlanAction, PlannedWrite } from "./write-plan.js";
+export { DEPENDENCY_GUARD_SCRIPT, classifyShellCommand, guardMessage } from "./dependency-guard.js";
+export type { GuardVerdict } from "./dependency-guard.js";
+export { renderInitFiles } from "./init-templates.js";
+export type { RenderedUnit } from "./init-templates.js";
+export { CHECKLIST, CHECKLIST_IDS, InitAnswersSchema, cleanAnswerText, evaluateChecklist } from "./init-checklist.js";
+export { detectProject } from "./init-detect.js";
+export type { Detected, FolderSnapshot } from "./init-detect.js";
+export type {
+  Answer,
+  AnswerSource,
+  ChecklistId,
+  ChecklistItem,
+  ChecklistResult,
+  InitAnswers,
+  Suggestion,
+} from "./init-checklist.js";

@@ -8,9 +8,9 @@
       "matcher": "packages[\\\\/]core[\\\\/].*\\.ts$",
       "action": {
         "type": "command",
-        "command": "npm run test:core --silent",
-        "timeout": 120
-      }
+        "command": "npm run test:core --silent"
+      },
+      "timeout": 120
     }
   ]
 }

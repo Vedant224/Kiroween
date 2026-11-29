@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// Entry point of the `seance` command: builds the commander program and wires `init` to the real terminal.
+// Later tasks add `sync`, `quiz`, `review` and `mcp` here, one file per command in ./commands.
+import { readFile } from "node:fs/promises";
+import { Command } from "commander";
+import { runInit, type InitOptions } from "./commands/init.js";
+import { createInquirerPrompter } from "./prompter.js";
+
+/** The version in this package's package.json (one folder above both `src/` and `dist/`). */
+async function readVersion(): Promise<string> {
+  const text = await readFile(new URL("../package.json", import.meta.url), "utf8");
+  const parsed: unknown = JSON.parse(text);
+  const version = typeof parsed === "object" && parsed !== null ? (parsed as { version?: unknown }).version : undefined;
+  return typeof version === "string" ? version : "0.0.0";
+}
+
+async function main(): Promise<void> {
+  const version = await readVersion();
+  const program = new Command();
+  program.name("seance").description("Rules for AI agents, a self-updating PROJECT.md, and quizzes on what the AI built.").version(version);
+
+  program
+    .command("init")
+    .description("Set up agent rules, PROJECT.md, hooks and the dependency guard for a project")
+    .option("--dir <path>", "folder to set up (default: the current folder)")
+    .option("--yes", "ask nothing; use flags, stored answers, detected values and defaults")
+    .option("--dry-run", "show what would be written and write nothing")
+    .option("--targets <list>", "comma-separated: kiro, agents-md (default: both)")
+    .option("--gate <mode>", "learning gate: off, soft or strict (default: strict)")
+    .option("--name <text>", "project name")
+    .option("--description <text>", "what the project does, in one sentence")
+    .option("--audience <text>", "who will use it")
+    .option("--language <name>", "TypeScript or JavaScript")
+    .option("--framework <name>", "main framework")
+    .option("--package-manager <name>", "npm, pnpm, yarn or bun")
+    .option("--test-runner <name>", "vitest, jest, node:test, mocha or none")
+    .option("--experience <level>", "beginner, intermediate or experienced")
+    .option("--out-of-scope <text>", "what the AI must not build")
+    .option("--conventions <text>", "extra rules for the AI")
+    .action(async (options: InitOptions) => {
+      process.exitCode = await runInit(options, {
+        cwd: process.cwd(),
+        prompter: createInquirerPrompter(),
+        isTTY: process.stdin.isTTY === true,
+        out: (line) => console.log(line),
+        version,
+      });
+    });
+
+  await program.parseAsync(process.argv);
+}
+
+main().catch((error: unknown) => {
+  console.error(`seance: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+});

@@ -1,0 +1,23 @@
+{
+  "name": "@seance/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The `seance` command line tool: init, sync, quiz, review and mcp. Reads and writes files; pure logic stays in @seance/core.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "seance": "./dist/index.js"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "8.7.5",
+    "@seance/core": "0.0.0",
+    "commander": "15.1.0"
+  }
+}

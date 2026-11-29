@@ -2,7 +2,7 @@
 inclusion: always
 ---
 # Tech
-- TypeScript everywhere, ESM, Node >=22.12 (vitest 5 needs it). npm workspaces.
+- TypeScript everywhere, ESM, Node >=22.13 (vitest 5 needs 22.12, @inquirer/prompts 8.7.5 needs 22.13). npm workspaces.
 - CLI: commander + @inquirer/prompts. Parsing: @babel/parser. Validation: zod. MCP: @modelcontextprotocol/sdk (stdio).
 - AI: `openai` SDK, base URLs/models from env. Chain Gemini -> NVIDIA -> OpenRouter -> structural fallback; 15 s per provider, 30 s total (CLI defaults; the hosted API sets lower limits to fit the Netlify function limit).
 - Web: Vite + React + Tailwind + shadcn/ui. API: Netlify Functions. Storage: `.seance/state.json` / localStorage. No DB.
