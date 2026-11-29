@@ -23,8 +23,9 @@ const req: ChatRequest = { messages: [{ role: "user", content: "hi" }], maxToken
 
 const ok = (delayMs = 0): Script => ({ kind: "success", delayMs });
 const hang: Script = { kind: "timeout", delayMs: 0 };
-function scriptsOf(gemini: Script, openrouter: Script, nvidia: Script): Scripts {
-  return { gemini, openrouter, nvidia };
+// Arguments follow the chain order (changed Nov 29 after live test): Gemini, NVIDIA, OpenRouter.
+function scriptsOf(gemini: Script, nvidia: Script, openrouter: Script): Scripts {
+  return { gemini, nvidia, openrouter };
 }
 
 beforeEach(() => {
@@ -35,24 +36,24 @@ afterEach(() => {
 });
 
 describe("runChain examples", () => {
-  it("E2: Gemini hangs, times out at 8 000 ms, OpenRouter serves", async () => {
+  it("E2: Gemini hangs, times out at 15 000 ms, NVIDIA serves", async () => {
     const scripts = scriptsOf(hang, ok(100), ok());
     const deps: ChainDeps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) };
     const { result, elapsedMs } = await settle(runChain(req, simpleCheck, deps));
     expect(result).toEqual({
       ok: true,
       value: true,
-      servedBy: "openrouter",
-      model: "test-model-openrouter",
+      servedBy: "nvidia",
+      model: "test-model-nvidia",
       attempts: [
-        { provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 8_000 },
-        { provider: "openrouter", model: "test-model-openrouter", outcome: "ok", ms: 100 },
+        { provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 15_000 },
+        { provider: "nvidia", model: "test-model-nvidia", outcome: "ok", ms: 100 },
       ],
     });
-    expect(elapsedMs).toBe(8_100);
+    expect(elapsedMs).toBe(15_100);
   });
 
-  it("E5: two hangs use 8 000 ms each and NVIDIA gets the last 4 000 ms", async () => {
+  it("E5: with the defaults, two hangs use the whole 30 000 ms chain and OpenRouter gets `no-time`", async () => {
     const scripts = scriptsOf(hang, hang, hang);
     const calls: FakeCall[] = [];
     const deps: ChainDeps = {
@@ -62,25 +63,26 @@ describe("runChain examples", () => {
     const { result, elapsedMs } = await settle(runChain(req, simpleCheck, deps));
     expect(result.ok).toBe(false);
     expect(result.attempts).toEqual([
-      { provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 8_000 },
-      { provider: "openrouter", model: "test-model-openrouter", outcome: "timeout", ms: 8_000 },
-      { provider: "nvidia", model: "test-model-nvidia", outcome: "timeout", ms: 4_000 },
+      { provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 15_000 },
+      { provider: "nvidia", model: "test-model-nvidia", outcome: "timeout", ms: 15_000 },
+      { provider: "openrouter", model: "test-model-openrouter", outcome: "no-time", ms: 0 },
     ]);
-    expect(calls.map((c) => [c.provider, c.timeoutMs])).toEqual([["gemini", 8_000], ["openrouter", 8_000], ["nvidia", 4_000]]);
-    expect(elapsedMs).toBe(20_000);
+    expect(calls.map((c) => [c.provider, c.timeoutMs])).toEqual([["gemini", 15_000], ["nvidia", 15_000]]);
+    expect(elapsedMs).toBe(30_000);
   });
 
-  it("E5: with a 16 000 ms chain, NVIDIA gets `no-time` and is never called", async () => {
+  it("E5: with a 36 000 ms chain, OpenRouter gets the last 6 000 ms", async () => {
     const scripts = scriptsOf(hang, hang, hang);
     const calls: FakeCall[] = [];
-    const config = readChainConfig(envFor(scripts, { AI_CHAIN_TIMEOUT_MS: "16000" }));
-    const { result } = await settle(runChain(req, simpleCheck, { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS, { calls }) }));
+    const config = readChainConfig(envFor(scripts, { AI_CHAIN_TIMEOUT_MS: "36000" }));
+    const { result, elapsedMs } = await settle(runChain(req, simpleCheck, { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS, { calls }) }));
     expect(result.attempts).toEqual([
-      { provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 8_000 },
-      { provider: "openrouter", model: "test-model-openrouter", outcome: "timeout", ms: 8_000 },
-      { provider: "nvidia", model: "test-model-nvidia", outcome: "no-time", ms: 0 },
+      { provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 15_000 },
+      { provider: "nvidia", model: "test-model-nvidia", outcome: "timeout", ms: 15_000 },
+      { provider: "openrouter", model: "test-model-openrouter", outcome: "timeout", ms: 6_000 },
     ]);
-    expect(calls.map((c) => c.provider)).toEqual(["gemini", "openrouter"]);
+    expect(calls.map((c) => [c.provider, c.timeoutMs])).toEqual([["gemini", 15_000], ["nvidia", 15_000], ["openrouter", 6_000]]);
+    expect(elapsedMs).toBe(36_000);
   });
 
   it("marks every provider `no-time` when less than 500 ms of the chain remain", async () => {
@@ -91,8 +93,8 @@ describe("runChain examples", () => {
     const { result } = await settle(runChain(req, simpleCheck, { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS, { calls }) }));
     expect(result.attempts).toEqual([
       { provider: "gemini", model: "test-model-gemini", outcome: "empty", ms: 9_600 },
-      { provider: "openrouter", model: "test-model-openrouter", outcome: "no-time", ms: 0 },
       { provider: "nvidia", model: "test-model-nvidia", outcome: "no-time", ms: 0 },
+      { provider: "openrouter", model: "test-model-openrouter", outcome: "no-time", ms: 0 },
     ]);
     expect(calls.map((c) => c.provider)).toEqual(["gemini"]);
   });
@@ -105,8 +107,8 @@ describe("runChain examples", () => {
       const deps: ChainDeps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) };
       const { result } = await settle(runChain(req, check, deps));
       expect(result.attempts[0]).toEqual({ provider: "gemini", model: "test-model-gemini", outcome: "oversize", ms: 0 });
-      expect(result.ok && result.servedBy).toBe("openrouter");
-      expect(check).toHaveBeenCalledTimes(1); // only for OpenRouter's reply
+      expect(result.ok && result.servedBy).toBe("nvidia");
+      expect(check).toHaveBeenCalledTimes(1); // only for NVIDIA's reply
       const parsedBigText = parse.mock.calls.some(([text]) => text === OVERSIZE_CONTENT);
       expect(parsedBigText).toBe(false);
     } finally {
@@ -133,24 +135,24 @@ describe("runChain examples", () => {
       ok: false,
       attempts: [
         { provider: "gemini", model: "test-model-gemini", outcome: "http", ms: 5, status: 429 },
-        { provider: "openrouter", model: "test-model-openrouter", outcome: "not-json", ms: 5 },
-        { provider: "nvidia", model: "test-model-nvidia", outcome: "semantic", ms: 5 },
+        { provider: "nvidia", model: "test-model-nvidia", outcome: "not-json", ms: 5 },
+        { provider: "openrouter", model: "test-model-openrouter", outcome: "semantic", ms: 5 },
       ],
     });
   });
 
   it("a reply at exactly the budget is a timeout (a tie goes to the timeout); one millisecond earlier is served", async () => {
-    const tie = scriptsOf(ok(8_000), ok(100), ok());
+    const tie = scriptsOf(ok(15_000), ok(100), ok());
     const tieDeps: ChainDeps = { config: readChainConfig(envFor(tie)), clientFactory: fakeFactory(tie, SIMPLE_CONTENTS) };
     const tied = await settle(runChain(req, simpleCheck, tieDeps));
-    expect(tied.result.ok && tied.result.servedBy).toBe("openrouter");
-    expect(tied.result.attempts[0]).toEqual({ provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 8_000 });
+    expect(tied.result.ok && tied.result.servedBy).toBe("nvidia");
+    expect(tied.result.attempts[0]).toEqual({ provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 15_000 });
 
-    const early = scriptsOf(ok(7_999), ok(100), ok());
+    const early = scriptsOf(ok(14_999), ok(100), ok());
     const earlyDeps: ChainDeps = { config: readChainConfig(envFor(early)), clientFactory: fakeFactory(early, SIMPLE_CONTENTS) };
     const served = await settle(runChain(req, simpleCheck, earlyDeps));
     expect(served.result.ok && served.result.servedBy).toBe("gemini");
-    expect(served.result.attempts).toEqual([{ provider: "gemini", model: "test-model-gemini", outcome: "ok", ms: 7_999 }]);
+    expect(served.result.attempts).toEqual([{ provider: "gemini", model: "test-model-gemini", outcome: "ok", ms: 14_999 }]);
   });
 
   it("uses the default timeouts when a hand-made config has a zero, negative, NaN or infinite one (changed after review)", async () => {
@@ -160,15 +162,15 @@ describe("runChain examples", () => {
       const config: ChainConfig = { ...base, providerTimeoutMs: bad, chainTimeoutMs: bad };
       const { result } = await settle(runChain(req, simpleCheck, { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) }));
       expect(result.attempts).toEqual([
-        { provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 8_000 },
-        { provider: "openrouter", model: "test-model-openrouter", outcome: "timeout", ms: 8_000 },
-        { provider: "nvidia", model: "test-model-nvidia", outcome: "timeout", ms: 4_000 },
+        { provider: "gemini", model: "test-model-gemini", outcome: "timeout", ms: 15_000 },
+        { provider: "nvidia", model: "test-model-nvidia", outcome: "timeout", ms: 15_000 },
+        { provider: "openrouter", model: "test-model-openrouter", outcome: "no-time", ms: 0 },
       ]);
     }
     // Only one bad value: the other one is kept.
-    const config: ChainConfig = { ...base, providerTimeoutMs: Number.NaN, chainTimeoutMs: 10_000 };
+    const config: ChainConfig = { ...base, providerTimeoutMs: Number.NaN, chainTimeoutMs: 20_000 };
     const { result } = await settle(runChain(req, simpleCheck, { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) }));
-    expect(result.attempts.map((a) => [a.outcome, a.ms])).toEqual([["timeout", 8_000], ["timeout", 2_000], ["no-time", 0]]);
+    expect(result.attempts.map((a) => [a.outcome, a.ms])).toEqual([["timeout", 15_000], ["timeout", 5_000], ["no-time", 0]]);
   });
 
   it("returns no attempts when nothing is configured", async () => {
@@ -210,7 +212,7 @@ describe("runChain examples", () => {
 
 // Several models per provider (added Nov 29: multiple models). Models are named `<provider>-m<i>` by the test helpers.
 describe("runChain with several models per provider", () => {
-  const multi = (gemini: Script[], openrouter: Script[], nvidia: Script[]) => ({ gemini, openrouter, nvidia });
+  const multi = (gemini: Script[], nvidia: Script[], openrouter: Script[]) => ({ gemini, nvidia, openrouter });
   const missing: Script[] = [{ kind: "missing-config", delayMs: 0 }];
   const rateLimited: Script = { kind: "http-429", delayMs: 5 };
 
@@ -229,38 +231,39 @@ describe("runChain with several models per provider", () => {
         { provider: "gemini", model: "gemini-m1", outcome: "ok", ms: 100 },
       ],
     });
-    expect(calls.map((c) => [c.model, c.timeoutMs])).toEqual([["gemini-m0", 8_000], ["gemini-m1", 8_000]]);
+    expect(calls.map((c) => [c.model, c.timeoutMs])).toEqual([["gemini-m0", 15_000], ["gemini-m1", 15_000]]);
   });
 
-  it("tries every model of Gemini, then OpenRouter, then NVIDIA, each once, and reports the model that served", async () => {
+  it("tries every model of Gemini, then NVIDIA, then OpenRouter, each once, and reports the model that served", async () => {
     const bad: Script = { kind: "bad-json", delayMs: 1 };
-    const scripts = multi([bad, bad], [bad], [bad, ok(7)]);
+    const scripts = multi([bad, bad], [bad], [bad, ok(7)]); // Gemini x2, NVIDIA x1, OpenRouter x2
     const { result } = await settle(runChain(req, simpleCheck, { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) }));
     expect(result.attempts.map((a) => `${a.model}:${a.outcome}`)).toEqual([
       "gemini-m0:not-json",
       "gemini-m1:not-json",
-      "openrouter-m0:not-json",
       "nvidia-m0:not-json",
-      "nvidia-m1:ok",
+      "openrouter-m0:not-json",
+      "openrouter-m1:ok",
     ]);
-    expect(result.ok && [result.servedBy, result.model]).toEqual(["nvidia", "nvidia-m1"]);
+    expect(result.ok && [result.servedBy, result.model]).toEqual(["openrouter", "openrouter-m1"]);
   });
 
-  it("gives each model its own budget: two hanging models use 8 000 ms each, the third gets the last 4 000 ms", async () => {
+  it("gives each model its own budget: two hanging models use 15 000 ms each, the third gets the last 6 000 ms of a 36 000 ms chain", async () => {
     const scripts = multi([hang, hang, hang], missing, missing);
-    const { result, elapsedMs } = await settle(runChain(req, simpleCheck, { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) }));
+    const config = readChainConfig(envFor(scripts, { AI_CHAIN_TIMEOUT_MS: "36000" }));
+    const { result, elapsedMs } = await settle(runChain(req, simpleCheck, { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) }));
     expect(result.attempts.map((a) => [a.model, a.outcome, a.ms])).toEqual([
-      ["gemini-m0", "timeout", 8_000],
-      ["gemini-m1", "timeout", 8_000],
-      ["gemini-m2", "timeout", 4_000],
+      ["gemini-m0", "timeout", 15_000],
+      ["gemini-m1", "timeout", 15_000],
+      ["gemini-m2", "timeout", 6_000],
     ]);
-    expect(elapsedMs).toBe(20_000);
+    expect(elapsedMs).toBe(36_000);
   });
 
   it("marks the models that do not fit in the chain time as `no-time`, with their model names, and calls none of them", async () => {
-    const scripts = multi([hang, hang, hang], [ok()], missing);
+    const scripts = multi([hang, hang, hang], missing, [ok()]);
     const calls: FakeCall[] = [];
-    const config = readChainConfig(envFor(scripts, { AI_CHAIN_TIMEOUT_MS: "16000" }));
+    const config = readChainConfig(envFor(scripts)); // the default 30 000 ms chain: two hangs of 15 000 ms use it all
     const { result } = await settle(runChain(req, simpleCheck, { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS, { calls }) }));
     expect(result.attempts.map((a) => [a.provider, a.model, a.outcome])).toEqual([
       ["gemini", "gemini-m0", "timeout"],
@@ -285,7 +288,7 @@ describe("runChain with several models per provider", () => {
 // all fire at the same moment, and the chain must report one `timeout` for it (changed after review).
 describe("runChain with the real openai client", () => {
   const provider = { name: "gemini" as const, baseURL: "https://example.test/v1/", apiKey: "sk-test-1234567890", model: "m-1" };
-  const config: ChainConfig = { providers: [provider], unconfigured: ["openrouter", "nvidia"], providerTimeoutMs: 80, chainTimeoutMs: 2_000 };
+  const config: ChainConfig = { providers: [provider], unconfigured: ["nvidia", "openrouter"], providerTimeoutMs: 80, chainTimeoutMs: 2_000 };
 
   beforeEach(() => {
     vi.useRealTimers();
@@ -321,7 +324,7 @@ describe("runChain properties", () => {
         const deps: ChainDeps = { config, clientFactory: fakeFactory(scripts, SIMPLE_CONTENTS) };
         const { result } = await settle(runChain(req, simpleCheck, deps));
         expect(result.attempts).toEqual(expectedAttempts(scripts, t));
-        // Every (provider, model) pair at most once, in the order of the config: all models of Gemini, then OpenRouter, then NVIDIA.
+        // Every (provider, model) pair at most once, in the order of the config: all models of Gemini, then NVIDIA, then OpenRouter.
         const pairs = result.attempts.map((a) => `${a.provider}/${a.model}`);
         expect(new Set(pairs).size).toBe(pairs.length);
         expect(pairs).toEqual(config.providers.map((p) => `${p.name}/${p.model}`).slice(0, pairs.length));

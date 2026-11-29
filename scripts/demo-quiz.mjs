@@ -1,4 +1,4 @@
-// Demo: builds a quiz for the fixture project through the AI chain (every model of Gemini -> OpenRouter -> NVIDIA -> structural).
+// Demo: builds a quiz for the fixture project through the AI chain (every model of Gemini -> NVIDIA -> OpenRouter -> structural).
 // Run with `npm run demo:quiz`. With no keys in .env it prints `servedBy: structural`. Never prints keys or prompts.
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -22,6 +22,9 @@ console.log("attempts:");
 if (quiz.attempts.length === 0) console.log("  (none)");
 for (const a of quiz.attempts) {
   console.log(`  ${a.provider} (${a.model}): ${a.outcome} in ${a.ms} ms${a.status === undefined ? "" : ` (HTTP ${a.status})`}`);
+}
+if (quiz.attempts.some((a) => a.outcome === "timeout" || a.outcome === "empty")) {
+  console.log("Hint: reasoning models can be slow or use all their tokens thinking. Put a fast non-reasoning model first in <NAME>_MODEL.");
 }
 
 console.log(`\nQUESTIONS (${quiz.questions.length})`);

@@ -33,7 +33,7 @@ Seance gives a project rules for AI agents and this self-updating PROJECT.md, th
 | 12 | Dogfood, docs, submission | Sonnet / Haiku | planned |
 
 ## Tech stack
-TypeScript (ESM), Node >=22.12, npm workspaces, vitest + fast-check, zod, @babel/parser, commander + @inquirer/prompts, `openai` SDK (Gemini/OpenRouter/NVIDIA), @modelcontextprotocol/sdk, Vite + React + Tailwind + shadcn/ui, Netlify Functions. No database.
+TypeScript (ESM), Node >=22.12, npm workspaces, vitest + fast-check, zod, @babel/parser, commander + @inquirer/prompts, `openai` SDK (Gemini/NVIDIA/OpenRouter), @modelcontextprotocol/sdk, Vite + React + Tailwind + shadcn/ui, Netlify Functions. No database.
 
 ## Folder structure
 ```
@@ -58,7 +58,8 @@ docs/           KIRO_USAGE.md, usage-log.md
 - Model text is untrusted (Task 4 review): `feedback`, prompts, choices and `modelAnswer` come from the model. Task 9 renders them as plain text only, never HTML or Markdown.
 - Only parsed JS/TS files of the map are sent to the AI as excerpts (max 24 KB); secrets inside source code are not scrubbed, so the README must say that code is sent.
 - Use `npm test`, `npm run test:ai` and `npm run typecheck`: they build `@seance/core` first, because `@seance/ai` imports core's `dist`.
-- Several models per provider (added Nov 29): `<NAME>_MODEL` may be a comma-separated list (max 5, trimmed, deduplicated, printable ASCII without spaces). The chain tries every model of Gemini, then OpenRouter, then NVIDIA, each pair once with its own budget; results and attempts carry `model` next to `servedBy`. Reason: free tiers rate-limit per model, and a 429 fails fast.
+- Several models per provider (added Nov 29): `<NAME>_MODEL` may be a comma-separated list (max 5, trimmed, deduplicated, printable ASCII without spaces). The chain tries every model of Gemini, then NVIDIA, then OpenRouter, each pair once with its own budget; results and attempts carry `model` next to `servedBy`. Reason: free tiers rate-limit per model, and a 429 fails fast.
+- Live-test changes (Nov 29, Task 4 follow-up): first real run showed Gemini needing more than 8 s for the real quiz prompt and an NVIDIA reasoning model spending its whole 2,000-token budget thinking (empty reply). Chain order is now Gemini -> NVIDIA -> OpenRouter; defaults are 15 s per target and 30 s total; `max_tokens` is 6,000 for a quiz and 1,500 for a grade (reasoning tokens count against it). These are the CLI defaults. The hosted API in Task 8 must set its own lower limits (`AI_PROVIDER_TIMEOUT_MS`, `AI_CHAIN_TIMEOUT_MS` or a custom `ChainConfig`) so the chain fits the Netlify function time limit. Details: `.kiro/specs/ai-chain/requirements.md` open questions 28 and 29.
 - Task 8 reminder: the hosted API must validate an incoming `StructureMap` with a zod schema with caps (for example 50 files, 500 entries per list, 200 chars per name, `schemaVersion: 1`) before calling `generateStructuralQuestions`, which trusts its input. It must also validate an incoming `QuizItem` with `QuizItemSchema` before `gradeExplanation`, which trusts the rubric, and build its chain config with `readChainConfig`.
 - npm 12.2.3 crashes on install in this repo; use `npx -y npm@11.21.3 install` until that's fixed.
 

@@ -166,8 +166,8 @@ export const arbScript: fc.Arbitrary<Script> = fc.record({
 
 export const arbScripts: fc.Arbitrary<Scripts> = fc.record({
   gemini: arbScript,
-  openrouter: arbScript,
   nvidia: arbScript,
+  openrouter: arbScript,
 });
 
 /** A script that is never `missing-config`: the models of a configured provider. */
@@ -184,8 +184,8 @@ const arbProviderScripts: fc.Arbitrary<Script[]> = fc.oneof(
 
 export const arbMultiScripts: fc.Arbitrary<MultiScripts> = fc.record({
   gemini: arbProviderScripts,
-  openrouter: arbProviderScripts,
   nvidia: arbProviderScripts,
+  openrouter: arbProviderScripts,
 });
 
 /** Provider and chain timeouts in ms: provider 1 000..10 000, chain 1 000..30 000 (both inside the allowed range). */

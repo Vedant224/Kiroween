@@ -22,12 +22,14 @@ const FULL_ENV = {
 describe("readChainConfig", () => {
   it("returns the configured providers in chain order with default URLs and timeouts", () => {
     const config = readChainConfig(FULL_ENV);
-    expect(config.providers.map((p) => p.name)).toEqual(["gemini", "openrouter", "nvidia"]);
+    expect(config.providers.map((p) => p.name)).toEqual(["gemini", "nvidia", "openrouter"]);
     expect(config.unconfigured).toEqual([]);
     expect(config.providers[0]?.baseURL).toBe("https://generativelanguage.googleapis.com/v1beta/openai/");
-    expect(config.providers[2]?.baseURL).toBe("https://integrate.api.nvidia.com/v1");
-    expect(config.providerTimeoutMs).toBe(8_000);
-    expect(config.chainTimeoutMs).toBe(20_000);
+    expect(config.providers[1]?.baseURL).toBe("https://integrate.api.nvidia.com/v1");
+    expect(config.providers[2]?.baseURL).toBe("https://openrouter.ai/api/v1");
+    // Changed Nov 29 after live test: 8 000 / 20 000 -> 15 000 / 30 000.
+    expect(config.providerTimeoutMs).toBe(15_000);
+    expect(config.chainTimeoutMs).toBe(30_000);
   });
 
   it("lists a provider as unconfigured when its key or model is missing or blank", () => {
@@ -39,7 +41,7 @@ describe("readChainConfig", () => {
   it("lists all three as unconfigured for an empty env", () => {
     const config = readChainConfig({});
     expect(config.providers).toEqual([]);
-    expect(config.unconfigured).toEqual(["gemini", "openrouter", "nvidia"]);
+    expect(config.unconfigured).toEqual(["gemini", "nvidia", "openrouter"]);
   });
 
   it("uses a custom https base URL, treats a blank one as missing, and rejects http: URLs (E9)", () => {
@@ -72,9 +74,9 @@ describe("readChainConfig", () => {
       chainTimeoutMs: 9_000,
     });
     for (const bad of ["abc", "999", "60001", "1.5", "-5", "", "1e3", "0x10"]) {
-      expect(readChainConfig({ AI_PROVIDER_TIMEOUT_MS: bad }).providerTimeoutMs).toBe(8_000);
+      expect(readChainConfig({ AI_PROVIDER_TIMEOUT_MS: bad }).providerTimeoutMs).toBe(15_000);
     }
-    expect(readChainConfig({ AI_CHAIN_TIMEOUT_MS: "120001" }).chainTimeoutMs).toBe(20_000);
+    expect(readChainConfig({ AI_CHAIN_TIMEOUT_MS: "120001" }).chainTimeoutMs).toBe(30_000);
     expect(readChainConfig({ AI_CHAIN_TIMEOUT_MS: "120000" }).chainTimeoutMs).toBe(120_000);
   });
 
@@ -87,9 +89,9 @@ describe("readChainConfig", () => {
     expect(config.providers.map((p) => [p.name, p.model])).toEqual([
       ["gemini", "gemini-a"],
       ["gemini", "gemini-b"],
-      ["openrouter", "or-model"],
       ["nvidia", "nv-1"],
       ["nvidia", "nv-2"],
+      ["openrouter", "or-model"],
     ]);
     expect(config.providers.slice(0, 2).map((p) => [p.apiKey, p.baseURL])).toEqual([
       ["g-key", "https://generativelanguage.googleapis.com/v1beta/openai/"],

@@ -1,4 +1,4 @@
-// The provider chain: try every model of Gemini, then of OpenRouter, then of NVIDIA, with a time budget for each call
+// The provider chain: try every model of Gemini, then of NVIDIA, then of OpenRouter, with a time budget for each call
 // and for the whole chain. The first (provider, model) pair whose reply passes the checks wins. It never throws and never records keys, prompts or replies.
 import { AI_LIMITS, extractJson } from "@seance/core";
 import type { Checked } from "@seance/core";
@@ -126,7 +126,8 @@ export async function runChain<T>(
   // Chain loop: one pass over the (provider, model) pairs, in order, stopping at the first success.
   for (const [index, provider] of providers.entries()) {
     // Time maths: a pair gets its own limit, or what is left of the chain, whichever is smaller.
-    // Example: chain 20 000 ms, limit 8 000 ms: the 1st gets 8 000, the 2nd 8 000, the 3rd min(8 000, 4 000) = 4 000.
+    // Example: chain 36 000 ms, limit 15 000 ms: the 1st gets 15 000, the 2nd 15 000, the 3rd min(15 000, 6 000) = 6 000.
+    // With the defaults (30 000 / 15 000) two hanging targets use the whole chain and the 3rd gets no-time.
     // A 429 fails in a few ms, so the next model of the same provider still gets almost the whole budget.
     const remainingMs = chainTimeoutMs - (now() - chainStart);
     if (remainingMs < MIN_BUDGET_MS) {

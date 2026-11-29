@@ -47,8 +47,8 @@ describe("generateQuiz examples", () => {
   it("E3: three failures give the structural questions, unchanged", async () => {
     const scripts: Scripts = {
       gemini: { kind: "http-429", delayMs: 10 },
-      openrouter: { kind: "bad-json", delayMs: 10 },
-      nvidia: { kind: "semantic-fail", delayMs: 10 },
+      nvidia: { kind: "bad-json", delayMs: 10 },
+      openrouter: { kind: "semantic-fail", delayMs: 10 },
     };
     const deps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, QUIZ_CONTENTS) };
     const { result: quiz } = await settle(generateQuiz(input(), deps));
@@ -61,7 +61,7 @@ describe("generateQuiz examples", () => {
   });
 
   it("E14: Gemini model A is rate-limited (429), model B on the same key serves the quiz", async () => {
-    const scripts = { gemini: [{ kind: "http-429", delayMs: 5 }, ok], openrouter: [ok], nvidia: [ok] } satisfies MultiScripts;
+    const scripts = { gemini: [{ kind: "http-429", delayMs: 5 }, ok], nvidia: [ok], openrouter: [ok] } satisfies MultiScripts;
     const deps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, QUIZ_CONTENTS) };
     const { result: quiz } = await settle(generateQuiz(input(), deps));
     expect(quiz.servedBy).toBe("gemini");
@@ -77,7 +77,7 @@ describe("generateQuiz examples", () => {
     const quiz = await generateQuiz(input(), { config: readChainConfig({}) });
     expect(quiz.servedBy).toBe("structural");
     expect(quiz.attempts).toEqual([]);
-    expect(quiz.unconfigured).toEqual(["gemini", "openrouter", "nvidia"]);
+    expect(quiz.unconfigured).toEqual(["gemini", "nvidia", "openrouter"]);
     expect(quiz.questions.length).toBeGreaterThan(0);
     expect(quiz.questions.length).toBeLessThanOrEqual(5);
   });
@@ -141,13 +141,13 @@ describe("generateQuiz examples", () => {
     expect(quiz.attempts.map((a) => a.outcome)).toEqual(["semantic", "semantic", "semantic"]);
   });
 
-  it("sends one system and one user message with max_tokens 2000, and only code from the project", async () => {
+  it("sends one system and one user message with max_tokens 6000, and only code from the project", async () => {
     const requests: import("./providers.js").ChatRequest[] = [];
     const scripts = all(ok);
     const deps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, QUIZ_CONTENTS, { requests }) };
     await settle(generateQuiz({ map: fixtureMap, files: [...fixtureFiles, { path: ".env", content: "TOKEN=hunter2" }] }, deps));
     expect(requests).toHaveLength(1);
-    expect(requests[0]?.maxTokens).toBe(2_000);
+    expect(requests[0]?.maxTokens).toBe(6_000);
     expect(requests[0]?.messages.map((m) => m.role)).toEqual(["system", "user"]);
     expect(JSON.stringify(requests[0])).not.toContain("hunter2");
   });
@@ -218,7 +218,7 @@ describe("generateQuiz properties", () => {
         const expected = expectedAttempts(scripts, t);
         expect(quiz.attempts).toEqual(expected);
         expect(quiz.servedBy).toBe(expected.find((a) => a.outcome === "ok")?.provider ?? "structural");
-        const missing = (["gemini", "openrouter", "nvidia"] as const).filter((n) => scripts[n].kind === "missing-config");
+        const missing = (["gemini", "nvidia", "openrouter"] as const).filter((n) => scripts[n].kind === "missing-config");
         expect(quiz.unconfigured).toEqual(missing);
       }),
       { numRuns: 100 },

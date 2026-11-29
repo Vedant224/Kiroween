@@ -25,7 +25,8 @@ export interface Quiz {
 }
 
 const QUIZ_SIZE = 5;
-const QUIZ_MAX_TOKENS = 2_000;
+// Reasoning tokens of a reasoning model count against max_tokens (1 300-1 600 measured), so leave room for the answer.
+const QUIZ_MAX_TOKENS = 6_000;
 
 /** Keeps only questions that fit the output schema (the structural ones can have very long names). */
 function onlyValid(questions: QuizItem[]): QuizItem[] {

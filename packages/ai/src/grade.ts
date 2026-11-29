@@ -17,7 +17,8 @@ export interface Grade {
   attempts: Attempt[];
 }
 
-const GRADE_MAX_TOKENS = 400;
+// Larger than the reply needs: reasoning tokens of a reasoning model count against max_tokens.
+const GRADE_MAX_TOKENS = 1_500;
 
 /** Throws a RangeError unless the question is an explain question with a rubric and the answer is short enough. */
 function checkInput(question: QuizItem, answerText: string): Rubric {

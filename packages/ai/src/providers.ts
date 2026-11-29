@@ -1,12 +1,12 @@
-// Provider config and the OpenAI-compatible chat client. Gemini, OpenRouter and NVIDIA are all called
+// Provider config and the OpenAI-compatible chat client. Gemini, NVIDIA and OpenRouter are all called
 // through the `openai` SDK with their own base URL. Env is passed in; this file never reads process.env.
 import OpenAI, { APIConnectionError, APIConnectionTimeoutError, APIError, APIUserAbortError } from "openai";
 import type { ChatMessage } from "@seance/core";
 
-export type ProviderName = "gemini" | "openrouter" | "nvidia";
+export type ProviderName = "gemini" | "nvidia" | "openrouter";
 
-/** The chain order: Gemini first, then OpenRouter, then NVIDIA. */
-export const PROVIDER_NAMES: readonly ProviderName[] = ["gemini", "openrouter", "nvidia"];
+/** The chain order: Gemini first, then NVIDIA, then OpenRouter (changed Nov 29 after live test). */
+export const PROVIDER_NAMES: readonly ProviderName[] = ["gemini", "nvidia", "openrouter"];
 
 /** One (provider, model) pair. A provider with 3 models is 3 entries that share the key and base URL. */
 export interface ProviderConfig {
@@ -17,7 +17,7 @@ export interface ProviderConfig {
 }
 
 export interface ChainConfig {
-  providers: ProviderConfig[]; // one entry per (provider, model) pair, in chain order: all models of Gemini, then OpenRouter, then NVIDIA
+  providers: ProviderConfig[]; // one entry per (provider, model) pair, in chain order: all models of Gemini, then NVIDIA, then OpenRouter
   unconfigured: ProviderName[];
   providerTimeoutMs: number;
   chainTimeoutMs: number;
@@ -28,12 +28,14 @@ export type Env = Readonly<Record<string, string | undefined>>;
 // Same defaults as .env.example.
 const DEFAULT_BASE_URLS: Record<ProviderName, string> = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai/",
-  openrouter: "https://openrouter.ai/api/v1",
   nvidia: "https://integrate.api.nvidia.com/v1",
+  openrouter: "https://openrouter.ai/api/v1",
 };
 
-export const DEFAULT_PROVIDER_TIMEOUT_MS = 8_000;
-export const DEFAULT_CHAIN_TIMEOUT_MS = 20_000;
+// Raised from 8 s / 20 s after the first live test (a real quiz prompt took more than 8 s on Gemini and 11-15 s on a
+// reasoning model). The hosted API (Task 8) sets its own lower limits to fit the Netlify function time limit; the CLI uses these.
+export const DEFAULT_PROVIDER_TIMEOUT_MS = 15_000;
+export const DEFAULT_CHAIN_TIMEOUT_MS = 30_000;
 
 function nonBlank(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
