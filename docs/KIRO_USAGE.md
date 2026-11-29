@@ -9,7 +9,8 @@ Raw per-turn data comes from `docs/usage-log.md`, written by the `log-usage` Sto
 - **CLI:** planned for running the custom agents and one headless task run.
 - **Web:** planned for Task 12 (README as a cloud session that opens a PR).
 - **Crew:** optional daily job (summarize usage log, remind about due reviews).
-- How they differed: _TODO after trying each._
+- So far (Tasks 1-4) only the IDE has been used. Task 1 ran in a Vibe session; Tasks 2-4 ran from one long IDE chat on Opus 5.5 that acted as an orchestrator and dispatched the custom agents as sub-agents. CLI, Web and Crew are still to try.
+- How they differed: _fill in after trying the CLI and Web._
 - **(Vedant):**
 
 ## 2. Custom agents
@@ -20,7 +21,12 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 | `builder` | Sonnet 5.5 | read, write, shell | Implements one spec task; `npm install` requires approval; destructive git denied |
 | `reviewer` | Sonnet 5.5 | read, shell (git/test only) | Read-only review of the diff |
 - In the product: `seance init` installs a `seance-tutor` agent (Task 5/11).
-- Impact on the build: _TODO_
+- Workflow for Tasks 2-4: an orchestrator chat sends the spec job to `architect`, brings the product decisions back to me, sends the approved spec to `builder`, then sends the diff to `reviewer`. Fixes go back to `builder`, and the orchestrator commits only after the reviewer says "OK to commit".
+- Impact on the build:
+  - Splitting the roles caught bugs that one agent missed. In every task the builder's tests passed, and the separate read-only reviewer still found real problems: a 22 s slowdown on 100 KB of code (Task 3), quiz "wrong answers" that were actually correct (Task 3), a regex that froze for 3.3 s on one AI reply, and a prompt-injection bypass of the grader (Task 4).
+  - The `architect` cannot write code (`fs_write` denied outside specs/docs), so specs stayed specs. The `reviewer` cannot write at all, so its review was never "fixed while reviewing".
+  - Sub-agents start with a fresh context, so they cost less than doing all the work inside one long chat.
+- Not verified: whether each sub-agent really runs on the model pinned in its `model` field; the model ID strings were never checked against `/model`.
 - **(Vedant):**
 
 ## 3. Agent hooks
@@ -31,21 +37,29 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 | `commit-after-task` | PostTaskExec (agent prompt) | After each spec task: run tests, update PROJECT.md/KIRO_USAGE.md, commit `Task N: ...`, push. Backs up the steering rule, which the model can forget |
 | `seance sync` (product) | PostTaskExec | Updates PROJECT.md after each spec task _(Task 5/6)_ |
 | dependency guard (product) | PreToolUse | Blocks `npm install <new pkg>` until approved _(Task 5)_ |
-- How they improved the process: _TODO_
+- How they improved the process:
+  - `log-usage` gives a timestamped record of what changed in every agent turn for zero credits. It is the raw material for this write-up.
+  - `test-core-on-save` runs the property tests on every save of a core file, so a broken rule shows up immediately.
+  - `commit-after-task` only fires for spec tasks run with Kiro's task button. In Tasks 2-4 the tasks ran through sub-agents instead, so the commit rule was enforced by steering and the orchestrator. Every task still ended with a commit and push.
 - **(Vedant):**
 
 ## 4. Spec-driven development vs vibe coding
 - One spec per feature in `.kiro/specs/<feature>/`, EARS requirements, PBT properties listed in design.
 - Task 1 (scaffolding) was done without a spec, from a written plan; feature work starts with specs in Task 2.
-- Example where a spec prevented a mistake: _TODO_
-- Comparison with vibe coding: _TODO_
+- Structure: each spec has numbered EARS requirements, an "Open questions (defaults chosen)" list, TypeScript types, a table of correctness properties for fast-check, and example tests with exact expected values. The architect flags 2-3 open questions as product decisions; I answer those, and the rest stay as documented defaults.
+- Examples where the spec prevented a mistake:
+  - Task 2: the spec required the SM-2 interval to use the ease from before the update. When the reviewer showed the test for this could not fail, the fix was a one-line change to the spec's example, and the builder followed it.
+  - Task 3: every review finding that was a spec gap (decorators, inheritance, CommonJS exports) went into the spec first, marked "(changed after review)". The spec now lists exactly what the structure map does and does not understand.
+  - Task 4: the spec fixed the chain behaviour up front (8 s per provider, 20 s total, no retries, 64 KB cap before parsing). That gave the property tests an exact model to check against.
+- Comparison with vibe coding: specs made product decisions visible before code existed. Examples: strict gate by default, a 365-day review cap, reshuffled answers on a retake. In vibe coding the model would have picked these silently. The cost is time: Task 3 took a spec, a build, two review rounds and two fix rounds.
 - **(Vedant):**
 
 ## 5. Steering docs
 - Always-on (under 60 lines total): `product.md`, `tech.md`, `structure.md`, `security.md`.
 - Manual: `model-budget.md` (load with `#model-budget`).
 - Strategy: keep always-on files tiny because they are resent every turn; point agents to `PROJECT.md` instead of scanning the repo. Seance's own product idea saves credits while building Seance.
-- Biggest difference: _TODO_
+- Biggest difference so far: the `security.md` rule "avoid versions published in the last 7 days". It made Kiro check package ages before every install. It found too-new versions of vitest, fast-check, @types/node, Babel and openai, and six too-new packages pulled in underneath them, all pinned to older versions. It also triggered a search for security news before each new package (Babel, openai, zod).
+- Steering also records my own working preferences as rules. "Commit and push after every task" and "fix every review finding now, not later" were added during the build after I asked for them, and every later session follows them.
 - **(Vedant):**
 
 ## 6. MCP
@@ -68,6 +82,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 
 ## 9. Hand-written vs generated
 - Task 1: the plan and the model/credit rules came from my conversation with Kiro; the scaffolding files were generated by Kiro (Sonnet 5.5) in a Vibe session.
+- Tasks 2-4: specs and code were generated by the custom agents. My part was the product decisions in each spec (strict gate default, 365-day cap, rounded ease, keeping SM-2 over FSRS, reshuffling answers on retakes, the `openai` SDK over LangChain) and approving each step.
 - **(Vedant):**
 
 ## Task log
@@ -109,3 +124,4 @@ Start: 3,995 credits (Nov 26). Checkpoints: Nov 27 >= 3,300, Nov 29 >= 2,400, De
 | Nov 26 | 3,944 (51 used) | 1 | Task 1 in a Vibe session |
 | Nov 26 | 3,922 (78.5 used) | 2 | Orchestrated from one chat via sub-agents (architect -> user decisions -> builder -> reviewer). Task 2 cost about 27 credits, plus 12 for the review fixes |
 | Nov 26 | 3,747 (253.4 used) | 3 | Task 3 cost about 139 credits: dependency safety check, spec, build, 2 review rounds and 2 fix rounds. Review rounds are the expensive part, but they caught a 22 s slowdown and wrong "correct" answers. Checkpoint Nov 27 (>= 3,300 left) is safe |
+| Nov 29 | 3,603 (397 used) | 4 | Task 4 cost about 137 credits: package safety check, spec, build, review, fixes, focused re-review. Nov 29 checkpoint (>= 2,400 left) is safe |
