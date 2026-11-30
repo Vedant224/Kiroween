@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Entry point of the `seance` command: builds the commander program and wires `init` to the real terminal.
-// Later tasks add `sync`, `quiz`, `review` and `mcp` here, one file per command in ./commands.
+// Entry point of the `seance` command: builds the commander program and wires `init` and `sync` to the real terminal.
+// Later tasks add `quiz`, `review` and `mcp` here, one file per command in ./commands.
 import { readFile } from "node:fs/promises";
 import { Command } from "commander";
 import { runInit, type InitOptions } from "./commands/init.js";
+import { runSync, type SyncOptions } from "./commands/sync.js";
 import { createInquirerPrompter } from "./prompter.js";
 
 /** The version in this package's package.json (one folder above both `src/` and `dist/`). */
@@ -47,6 +48,14 @@ async function main(): Promise<void> {
       });
     });
 
+  program
+    .command("sync")
+    .description("Update PROJECT.md and save a quiz on the latest change")
+    .option("--dir <path>", "project folder (default: the current folder)")
+    .option("--dry-run", "show the new auto section and write nothing")
+    .action(async (options: SyncOptions) => {
+      process.exitCode = await runSync(options, { cwd: process.cwd(), out: (line) => console.log(line), now: () => new Date() });
+    });
   await program.parseAsync(process.argv);
 }
 

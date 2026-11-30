@@ -73,3 +73,20 @@ export function hasAutoSection(text: string): boolean {
   if (start === -1) return false;
   return text.indexOf(AUTO_END, start + AUTO_START.length) !== -1;
 }
+/** Result of `mergeAutoSections`: the new text (and whether it differs from the old one), or why the markers cannot be used. */
+export type AutoMerge = { status: "ok"; text: string; changed: boolean } | { status: "missing" } | { status: "malformed" };
+/**
+ * Replaces the text between the auto markers of PROJECT.md with `body` and keeps every character outside them (a BOM too).
+ * The body gets the line ending the text already uses (CRLF when the text has any CRLF) and starts and ends on its own line.
+ * Throws RangeError when the body itself contains an auto marker.
+ */
+export function mergeAutoSections(text: string, body: string): AutoMerge {
+  if (body.includes(AUTO_START) || body.includes(AUTO_END)) throw new RangeError("body must not contain an auto marker");
+  const block = findBlock(text, AUTO_START, AUTO_END);
+  if (block.state !== "ok") return { status: block.state };
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  let normal = body.replace(/\r\n?/g, "\n");
+  if (!normal.endsWith("\n")) normal += "\n";
+  const next = text.slice(0, block.bodyStart) + eol + normal.replaceAll("\n", eol) + text.slice(block.bodyEnd);
+  return { status: "ok", text: next, changed: next !== text };
+}

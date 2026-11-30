@@ -47,9 +47,10 @@ export {
   appendBlock,
   findBlock,
   hasAutoSection,
+  mergeAutoSections,
   replaceBlockBody,
 } from "./markers.js";
-export type { BlockState } from "./markers.js";
+export type { AutoMerge, BlockState } from "./markers.js";
 export { MAX_MANIFEST_RECORDS, ManifestSchema, SeanceConfigSchema, TEMPLATE_VERSION, firstIssuePath } from "./seance-config.js";
 export type { InitSettings, Manifest, ManifestRecord, SeanceConfig, Target } from "./seance-config.js";
 export { MANIFEST_PATH, contentHash, decideFileWrite, normaliseForHash, planInit } from "./write-plan.js";
@@ -70,3 +71,20 @@ export type {
   InitAnswers,
   Suggestion,
 } from "./init-checklist.js";
+export { STATE_LIMITS, STATE_PATH, SeanceStateSchema, emptyState, serializeState } from "./seance-state.js";
+export type { LastSync, PendingQuiz, SeanceState, SnapshotValue } from "./seance-state.js";
+export { parseNulPaths, parseNumstatZ } from "./git-parse.js";
+export type { NumstatEntry } from "./git-parse.js";
+export {
+  MAX_CHANGED_FILES,
+  MAX_MAP_FILES,
+  buildSnapshot,
+  changeFingerprint,
+  isExcludedPath,
+  mergeChangeLists,
+  pickMapFiles,
+  selectNewChanges,
+} from "./sync-changes.js";
+export type { ChangeKind, ChangedFile, RawChange } from "./sync-changes.js";
+export { ENTRY_PATTERN, MAX_CHANGELOG, MAX_ENTRY_CHARS, MAX_TABLE_ROWS, cleanInline, formatChangelogEntry, parseChangelog, renderAutoBody } from "./sync-render.js";
+export type { SyncSummary } from "./sync-render.js";

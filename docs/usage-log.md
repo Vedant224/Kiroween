@@ -109,3 +109,47 @@ untracked: 0
  9 files changed, 551 insertions(+), 22 deletions(-)
 untracked: 33 file(s)
 ```
+## 2026-11-29T18:23:25.590Z (session sess_106)
+
+```
+(no uncommitted changes)
+untracked: 0
+```
+## 2026-11-30T09:20:01.096Z (session sess_106)
+
+```
+docs/usage-log.md | 6 ++++++
+ 1 file changed, 6 insertions(+)
+untracked: 0
+```
+## 2026-11-30T09:25:01.713Z (session sess_106)
+
+```
+docs/usage-log.md | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+untracked: 0
+```
+## 2026-11-30T09:26:30.864Z (session sess_106)
+
+```
+docs/usage-log.md | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+untracked: 0
+```
+## 2026-11-30T09:29:43.449Z (session sess_106)
+
+```
+docs/usage-log.md | 27 +++++++++++++++++++++++++++
+ 1 file changed, 27 insertions(+)
+untracked: 0
+```
+## 2026-11-30T09:40:24.113Z (session sess_0ba)
+
+```
+.kiro/specs/seance-init/tasks.md |  4 ++--
+ PROJECT.md                       | 10 +++++-----
+ docs/KIRO_USAGE.md               |  2 +-
+ docs/usage-log.md                | 34 ++++++++++++++++++++++++++++++++++
+ 4 files changed, 42 insertions(+), 8 deletions(-)
+untracked: 3 file(s)
+```
