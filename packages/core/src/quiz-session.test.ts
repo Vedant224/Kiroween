@@ -44,6 +44,13 @@ describe("pickQuizSource (E11)", () => {
     expect(pickQuizSource({ offline: false, providerCount: 2 })).toBe("local-ai");
     expect(pickQuizSource({ offline: false, providerCount: 0 })).toBe("structural");
   });
+  it("C1: uses the hosted API only when there is a URL and no provider keys", () => {
+    const hostedUrl = new URL("https://api.test");
+    expect(pickQuizSource({ offline: false, providerCount: 0, hostedUrl })).toBe("hosted");
+    expect(pickQuizSource({ offline: false, providerCount: 1, hostedUrl })).toBe("local-ai");
+    expect(pickQuizSource({ offline: true, providerCount: 0, hostedUrl })).toBe("offline");
+    expect(pickQuizSource({ offline: false, providerCount: 0 })).toBe("structural");
+  });
 });
 
 describe("qualityFor (E3)", () => {

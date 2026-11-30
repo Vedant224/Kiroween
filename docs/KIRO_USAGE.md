@@ -9,7 +9,7 @@ Raw per-turn data comes from `docs/usage-log.md`, written by the `log-usage` Sto
 - **CLI:** planned for running the custom agents and one headless task run.
 - **Web:** planned for Task 12 (README as a cloud session that opens a PR).
 - **Crew:** optional daily job (summarize usage log, remind about due reviews).
-- So far (Tasks 1-7) only the IDE has been used. Task 1 ran in a Vibe session; Tasks 2-4, 6 and 7 ran from an IDE chat on Opus 5.5 that acted as an orchestrator and dispatched the custom agents as sub-agents. CLI, Web and Crew are still to try.
+- So far (Tasks 1-8) only the IDE has been used. Task 1 ran in a Vibe session; Tasks 2-4 and 6-8 ran from an IDE chat on Opus 5.5 that acted as an orchestrator and dispatched the custom agents as sub-agents. CLI, Web and Crew are still to try.
 - How they differed: _fill in after trying the CLI and Web._
 - **(Vedant):**
 
@@ -26,6 +26,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
   - Splitting the roles caught bugs that one agent missed. In every task the builder's tests passed, and the separate read-only reviewer still found real problems: a 22 s slowdown on 100 KB of code (Task 3), quiz "wrong answers" that were actually correct (Task 3), a regex that froze for 3.3 s on one AI reply, and a prompt-injection bypass of the grader (Task 4).
   - The `architect` cannot write code (`fs_write` denied outside specs/docs), so specs stayed specs. The `reviewer` cannot write at all, so its review was never "fixed while reviewing".
   - Sub-agents start with a fresh context, so they cost less than doing all the work inside one long chat.
+  - Task 8: the reviewer found that two of the builder's tests could not fail: a byte-count test whose `é` had been saved as mojibake (`Ã©`, so it was over the cap in characters too), and nothing showing that the handlers use the hosted time limits (swapping in the CLI config kept every test green). Both now fail when the fix is reverted.
   - Task 6: the reviewer ran a copy of `node.exe` named `git.exe` in a temp folder and showed that `execFile("git", { cwd })` on Windows runs a `git.exe` planted in the repo root, so any cloned repo could run code through the sync hook. The builder's 69 tests had all passed. The fix (absolute git path from absolute `PATH` entries) was checked in a focused second round that only looked at the fixes.
 - Not verified: whether each sub-agent really runs on the model pinned in its `model` field; the model ID strings were never checked against `/model`.
 - **(Vedant):**
@@ -169,6 +170,18 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - Review (one round, no blocker): an answer could be sent to the AI for grading without the notice (stored explain question, no parsed file); `seance sync` put Seance's own generated guard script into the quiz; the path-escape test could not fail (there was no file outside the project to leak); and P6 never reached one branch. All fixed spec first, each fix checked by reverting it and seeing the new test fail. No second round was needed.
 - Tooling: the first fix run of the builder sub-agent failed with an empty error and changed nothing; a second run with the same instructions succeeded. A failed edit script left two stray copies of a spec file in the repo root, which were deleted before the commit.
 - Pending (user): the manual terminal check in `tasks.md` step 12 (`seance quiz --offline` in a synced project, a strict-mode fail, then `seance review`).
+
+### Task 8: hosted API on Netlify Functions (Nov 30, spec `.kiro/specs/hosted-api/`, architect -> builder -> reviewer)
+- What was implemented:
+  - Three API endpoints as Netlify Functions in `apps/web/netlify/functions/`: `POST /api/structure` (structure map of pasted files), `POST /api/quiz` (5 questions from the AI chain, or structural questions when every provider fails) and `POST /api/grade` (grade an "explain" answer, keyword grading as fallback). Provider keys stay on the server.
+  - Every request is checked in a fixed order: method, per-IP rate limit, content type, a 100 KB body cap counted while reading, then a strict zod schema. Errors are short JSON messages with no internals. The API builds the structure map itself from the files, so it never trusts a map from the client.
+  - Hosted AI limits: 10 s per provider and 20 s total, never above 15 s / 24 s whatever the env says, so a request fits the Netlify function limit with room to spare.
+  - `seance quiz` and `seance review` can now use the hosted API: when `SEANCE_API_URL` is set and the user has no keys of their own, the CLI asks once per run whether it may send the code, and answering No keeps everything local. Replies are checked with zod and any failure falls back to structural questions.
+- Decisions (Vedant took the recommended defaults): ask before sending code (D1), two rate-limit layers, Netlify's own per-IP rule plus an in-memory counter (D2), and the 10 s / 20 s limits (D3).
+- Dependencies: none added. The functions use the web `Request`/`Response` and a small local `Context` type instead of `@netlify/functions`. `netlify-cli` 27.20.1 (11 days old; 27.21.0 came out the same day and was too new) is run with `npx` for the manual check, so it is not in the lockfile. The lockfile diff was only the `apps/web` workspace link; `npm audit`: 0 vulnerabilities.
+- Tests: 1,147 in the repo after the fixes (core 839, ai 74, cli 191, web 43); handler tests call the handlers with a real `Request`, a fake AI client and a fake clock, so no test needs the network or netlify-cli.
+- Review (one round, no blocker, so no second round): six should-fix items, all fixed spec first and each checked by reverting the fix: a mojibake byte-count test that could not fail, no proof that handlers use the hosted limits, a hosted reply with more than 5 questions accepted, the CLI trimming files before the consent question (so a "No" quizzed on fewer files), two untested CLI branches, and a rate-limit property that a limiter denying everything would pass. Five nits became known limits (open questions 27-31), plus a longer timeout for a slow property test that timed out once under full load (32).
+- Pending (user): the manual `netlify dev` check in `tasks.md` step 11.
 
 ## Credit log
 Start: 3,995 credits (Nov 26). Checkpoints: Nov 27 >= 3,300, Nov 29 >= 2,400, Dec 1 >= 1,400, Dec 3 >= 600.

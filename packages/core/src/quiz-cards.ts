@@ -55,7 +55,7 @@ export const QuizProgressSchema = z.looseObject({
       at: z.iso.datetime(),
       score: z.number().min(0).max(1),
       understood: z.boolean(),
-      source: z.enum(["offline", "local-ai", "structural"]),
+      source: z.enum(["offline", "local-ai", "hosted", "structural"]),
     })
     .optional(),
 });

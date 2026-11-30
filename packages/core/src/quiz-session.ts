@@ -6,13 +6,14 @@ import { EXPLAIN_MISS_BELOW, scoreQuiz, type QuizAnswer, type QuizResult } from 
 import type { Quality } from "./sm2.js";
 import { fnv1a32 } from "./structural-questions.js";
 
-/** Where a quiz comes from. Task 8 adds `hosted`. */
-export type QuizSource = "offline" | "local-ai" | "structural";
+/** Where a quiz comes from. `hosted` (Task 8) is the Seance API. */
+export type QuizSource = "offline" | "local-ai" | "hosted" | "structural";
 
-/** `--offline` wins; else the user's own provider keys; else structural questions only. */
-export function pickQuizSource(input: { offline: boolean; providerCount: number }): QuizSource {
+/** `--offline` wins; else the user's own provider keys; else the hosted API when its URL is set; else structural questions only. */
+export function pickQuizSource(input: { offline: boolean; providerCount: number; hostedUrl?: URL }): QuizSource {
   if (input.offline) return "offline";
-  return input.providerCount > 0 ? "local-ai" : "structural";
+  if (input.providerCount > 0) return "local-ai";
+  return input.hostedUrl === undefined ? "structural" : "hosted";
 }
 
 /** One answered question. `rough` marks a keyword grade. */

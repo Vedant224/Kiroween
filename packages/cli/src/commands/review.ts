@@ -2,8 +2,10 @@
 // (AI when the user has keys and no --offline, else keywords) and moves each card on with SM-2. Writes `.seance/state.json` once.
 import { resolve } from "node:path";
 import { readChainConfig } from "@seance/ai";
-import { STATE_PATH, applyReviewResult, dueCards, nextDueDate, pickQuizSource, qualityFor, reorderChoices, toPlainText } from "@seance/core";
+import { STATE_PATH, applyReviewResult, dueCards, nextDueDate, parseApiUrl, pickQuizSource, qualityFor, reorderChoices, toPlainText } from "@seance/core";
 import type { ReviewOutcome, SeanceState } from "@seance/core";
+import { DEFAULT_API_URL, createHostedApi, type HostedApi } from "../hosted-api.js";
+import { askSendAnswers } from "../hosted-consent.js";
 import { errorCode, resolveRoot } from "../init-fs.js";
 import { PromptCancelled } from "../prompter.js";
 import { createBackend } from "../quiz-backend.js";
@@ -59,13 +61,26 @@ async function reviewFlow(options: ReviewOptions, deps: QuizDeps): Promise<numbe
   }
   // 3. The backend (grading only).
   const config = readChainConfig(deps.env);
-  const source = pickQuizSource({ offline: options.offline === true, providerCount: config.providers.length });
-  const backend = createBackend(source, { config, ...(deps.clientFactory === undefined ? {} : { clientFactory: deps.clientFactory }) });
+  const apiUrl = parseApiUrl(deps.env.SEANCE_API_URL ?? DEFAULT_API_URL);
+  let source = pickQuizSource({ offline: options.offline === true, providerCount: config.providers.length, ...(apiUrl === undefined ? {} : { hostedUrl: apiUrl }) });
+  let hosted: HostedApi | undefined;
+  if (source === "hosted" && apiUrl !== undefined) {
+    hosted = createHostedApi(apiUrl, deps.fetch === undefined ? {} : { fetch: deps.fetch });
+    // Only explain cards are graded by the API. The question is asked once, and only when there is something to grade (D1).
+    const needsGrading = due.some((entry) => entry.card.question.kind === "explain");
+    if (!needsGrading || !(await askSendAnswers(deps.prompter, hosted.host))) source = "structural";
+  }
+  const backend = createBackend(source, {
+    config,
+    ...(deps.clientFactory === undefined ? {} : { clientFactory: deps.clientFactory }),
+    ...(hosted === undefined ? {} : { hosted }),
+    warn: (line) => say(deps, toPlainText(line)),
+  });
   let noticePrinted = false;
   const notice = (): void => {
     if (!backend.sendsCode || noticePrinted) return;
     noticePrinted = true;
-    say(deps, toPlainText(`sending your answers to your AI providers (${backend.label}) for grading; use --offline to grade by keywords`));
+    say(deps, toPlainText(`sending your answers to ${backend.destination} for grading; use --offline to grade by keywords`));
   };
   // 4. Ask.
   const ask = { prompter: deps.prompter, out: deps.out, backend };

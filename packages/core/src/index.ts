@@ -10,7 +10,7 @@ export { DEFAULT_PASS_MARK, gateDecision } from "./gate.js";
 export type { GateMode, GateReason, GateResult } from "./gate.js";
 export { EXPLAIN_MISS_BELOW, scoreQuiz } from "./scoring.js";
 export type { QuizAnswer, QuizQuestion, QuizResult, Rubric, SourceRef } from "./scoring.js";
-export { buildStructureMap, MAP_LIMITS } from "./structure-map.js";
+export { buildStructureMap, MAP_LIMITS, normalisePath } from "./structure-map.js";
 export type {
   ClassEntry,
   ExportEntry,
@@ -121,3 +121,23 @@ export {
   readProgress,
 } from "./quiz-cards.js";
 export type { DueCard, QuizApply, QuizProgress, QuizRecord, ReviewCard, ReviewOutcome } from "./quiz-cards.js";
+// Task 8 (hosted API): capped map schema, API request/response schemas, errors, rate limiter and CLI client helpers.
+export { MAP_SCHEMA_LIMITS, StructureMapSchema } from "./structure-map-schema.js";
+export {
+  API_LIMITS,
+  GradeRequestSchema,
+  GradeResponseSchema,
+  QuizRequestSchema,
+  QuizResponseSchema,
+  SERVED_BY_GRADE,
+  SERVED_BY_QUIZ,
+  SourceFilesSchema,
+  StructureRequestSchema,
+  StructureResponseSchema,
+} from "./api-schemas.js";
+export type { GradeResponse, QuizResponse } from "./api-schemas.js";
+export { API_ERROR_CODES, ApiErrorSchema, apiError } from "./api-errors.js";
+export type { ApiErrorCode, ApiErrorResponse } from "./api-errors.js";
+export { HOSTED_RATE_RULES, RATE_MAX_KEYS, createRateLimiter, rateKey } from "./rate-limit.js";
+export type { RateDecision, RateLimiter, RateRule } from "./rate-limit.js";
+export { fitQuizFiles, parseApiUrl, parseGradeResponse, parseQuizResponse } from "./api-client.js";

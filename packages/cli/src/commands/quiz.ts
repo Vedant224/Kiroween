@@ -12,10 +12,12 @@ import {
   applyQuizResult,
   buildStructureMap,
   currentQuestion,
+  fitQuizFiles,
   finishSession,
   formatMapSummary,
   formatQuizResult,
   isComplete,
+  parseApiUrl,
   parseNulPaths,
   pickQuizFiles,
   pickQuizSource,
@@ -27,6 +29,8 @@ import {
 } from "@seance/core";
 import type { QuizApply, QuizItem, QuizSession, SourceFile, StructureMap } from "@seance/core";
 import { createGitRunner, type GitRunner } from "../git.js";
+import { DEFAULT_API_URL, createHostedApi, type HostedApi } from "../hosted-api.js";
+import { askSendCode } from "../hosted-consent.js";
 import { errorCode, readExisting, resolveRoot, type WriteOps } from "../init-fs.js";
 import { PromptCancelled, type Prompter } from "../prompter.js";
 import { createBackend } from "../quiz-backend.js";
@@ -45,6 +49,7 @@ export interface QuizDeps {
   now: () => Date;
   env: Readonly<Record<string, string | undefined>>; // process.env; the CLI never loads a .env file
   clientFactory?: ClientFactory; // tests: a fake provider
+  fetch?: typeof fetch; // tests: a fake hosted API (the real fetch is used when this is missing)
   git?: GitRunner; // tests: a fake runner
   fs?: Partial<WriteOps>; // tests only: make a write fail at a chosen step
 }
@@ -152,28 +157,60 @@ async function quizFlow(options: QuizOptions, deps: QuizDeps): Promise<number> {
     return 0;
   }
   for (const line of formatMapSummary(map)) deps.out(line);
-  // 6. The source and the backend.
+  // 6. The source and the backend. The hosted API (Task 8) is used only when there are no own keys, SEANCE_API_URL (or the default) is set,
+  // and the user says yes to sending the code (D1); only the files that fit the API's 100 KB are sent, and the summary above shows them all.
   const config = readChainConfig(deps.env);
-  const source = pickQuizSource({ offline: options.offline === true, providerCount: config.providers.length });
-  const backend = createBackend(source, { config, ...(deps.clientFactory === undefined ? {} : { clientFactory: deps.clientFactory }) });
+  const apiUrl = parseApiUrl(deps.env.SEANCE_API_URL ?? DEFAULT_API_URL);
+  let source = pickQuizSource({ offline: options.offline === true, providerCount: config.providers.length, ...(apiUrl === undefined ? {} : { hostedUrl: apiUrl }) });
+  const seed = quizSeed(pending, paths);
+  const attempt = readProgress(pending).attempts;
+  let sendFiles = files;
+  let sendMap = map;
+  let sendBytes = bytes;
+  let hosted: HostedApi | undefined;
+  if (source === "hosted" && apiUrl !== undefined) {
+    hosted = createHostedApi(apiUrl, deps.fetch === undefined ? {} : { fetch: deps.fetch });
+    const fit = fitQuizFiles(files, { seed, attempt });
+    if (parsed === 0) {
+      source = "structural"; // no code to send: nothing goes to the API
+    } else if (fit.files.length === 0) {
+      say(deps, "no file fits the API's 100 KB limit; questions from the code structure");
+      source = "structural";
+    } else {
+      // The consent question shows what would be sent; the narrowed files and map are used only after a Yes (changed after review).
+      const fitBytes = fit.files.reduce((sum, file) => sum + Buffer.byteLength(file.content), 0);
+      if (await askSendCode(deps.prompter, hosted.host, fit.files.length, (fitBytes / 1024).toFixed(1))) {
+        if (fit.dropped > 0) say(deps, `${fit.dropped} ${plural(fit.dropped, "file", "files")} left out (the API takes 100 KB)`);
+        sendFiles = fit.files;
+        sendMap = buildStructureMap(fit.files);
+        sendBytes = fitBytes;
+      } else {
+        source = "structural"; // sends nothing; the structural quiz uses the full map and files
+      }
+    }
+  }
+  const backend = createBackend(source, {
+    config,
+    ...(deps.clientFactory === undefined ? {} : { clientFactory: deps.clientFactory }),
+    ...(hosted === undefined ? {} : { hosted }),
+    warn: (line) => say(deps, toPlainText(line)),
+  });
   // 7. The questions.
   // The answer-grading notice (changed after review): printed once before the first network grade call, unless the line below was printed.
   let noticePrinted = false;
   const notice = (): void => {
     if (!backend.sendsCode || noticePrinted) return;
     noticePrinted = true;
-    say(deps, toPlainText(`sending your answers to your AI providers (${backend.label}) for grading; use --offline to grade by keywords`));
+    say(deps, toPlainText(`sending your answers to ${backend.destination} for grading; use --offline to grade by keywords`));
   };
-  const seed = quizSeed(pending, paths);
-  const attempt = readProgress(pending).attempts;
   let questions: QuizItem[] = [];
   if (parsed > 0) {
     if (backend.sendsCode) {
-      const kb = (bytes / 1024).toFixed(1);
+      const kb = (sendBytes / 1024).toFixed(1);
       noticePrinted = true; // this line also covers grading (open question 18)
-      say(deps, toPlainText(`sending code from ${files.length} ${plural(files.length, "file", "files")} (${kb} KB) to your AI providers (${backend.label}); use --offline to keep it local`));
+      say(deps, toPlainText(`sending code from ${sendFiles.length} ${plural(sendFiles.length, "file", "files")} (${kb} KB) to ${backend.destination}; use --offline to keep it local`));
     }
-    const made = await backend.makeQuiz({ map, files, seed, attempt });
+    const made = await backend.makeQuiz({ map: sendMap, files: sendFiles, seed, attempt });
     questions = usable(made.questions);
     if (backend.sendsCode && made.servedBy !== "structural") {
       deps.out(toPlainText(`Questions by ${made.servedBy}${made.model === undefined ? "" : ` (${made.model})`}`));

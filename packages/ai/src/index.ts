@@ -23,3 +23,5 @@ export { generateQuiz } from "./quiz.js";
 export type { Quiz, QuizInput } from "./quiz.js";
 export { gradeExplanation } from "./grade.js";
 export type { Grade } from "./grade.js";
+// Task 8: the chain config of the hosted API (shorter time limits).
+export { HOSTED_TIMEOUTS, hostedChainConfig } from "./hosted-config.js";

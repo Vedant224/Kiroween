@@ -1,7 +1,8 @@
 // Tests for the quiz backends: offline and structural make no network call; local-ai uses the fake provider and falls back.
 import { readChainConfig } from "@seance/ai";
-import { buildStructureMap, type QuizItem } from "@seance/core";
+import { buildStructureMap, checkAiQuiz, type QuizItem } from "@seance/core";
 import { describe, expect, it } from "vitest";
+import { createHostedApi } from "./hosted-api.js";
 import { createBackend } from "./quiz-backend.js";
 import { FAKE_KEY_ENV, fakeAi, fixtureSources, validAiQuestions } from "./test-support/quiz-fixtures.js";
 
@@ -74,5 +75,130 @@ describe("local-ai backend", () => {
     const label = createBackend("local-ai", { config: many }).label;
     expect(label).toBe("gemini, nvidia");
     expect(label).not.toContain("k1");
+  });
+});
+describe("destination (C4)", () => {
+  it("names where code goes; local-ai reads like the Task 7 notice", () => {
+    expect(createBackend("offline", { config }).destination).toBe("this computer");
+    expect(createBackend("structural", { config }).destination).toBe("this computer");
+    expect(createBackend("local-ai", { config }).destination).toBe("your AI providers (gemini)");
+  });
+});
+
+describe("hosted backend (C2)", () => {
+  const aiChecked = checkAiQuiz({ questions: validAiQuestions() }, map, { seed: 0, attempt: 0 });
+  const aiQuestions = aiChecked.ok ? aiChecked.value : [];
+  const reply = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status });
+  const answer = "It creates a UserService, passes the id to findUser and returns the result of findUser";
+
+  /** A backend whose fake fetch answers with `respond`; `posts` records the paths and bodies. */
+  function setup(respond: (path: string, body: any) => Response | Promise<Response>) {
+    const posts: { path: string; body: any }[] = [];
+    const warnings: string[] = [];
+    const hosted = createHostedApi(new URL("https://api.test"), {
+      fetch: async (url, init) => {
+        const path = new URL(String(url)).pathname;
+        const body = JSON.parse(String(init?.body));
+        posts.push({ path, body });
+        return respond(path, body);
+      },
+    });
+    const backend = createBackend("hosted", { config: readChainConfig({}), hosted, warn: (line) => warnings.push(line) });
+    return { backend, posts, warnings };
+  }
+
+  it("needs a HostedApi", () => {
+    expect(() => createBackend("hosted", { config })).toThrow(RangeError);
+  });
+
+  it("identifies itself by host", () => {
+    const { backend } = setup(() => reply({}));
+    expect(backend).toMatchObject({ source: "hosted", sendsCode: true, label: "api.test", destination: "the Seance API (api.test)" });
+  });
+
+  it("posts the files with seed and attempt and returns the reply's questions", async () => {
+    expect(aiQuestions).toHaveLength(5);
+    const { backend, posts, warnings } = setup(() => reply({ questions: aiQuestions, servedBy: "gemini", model: "m" }));
+    const quiz = await backend.makeQuiz({ map, files, seed: 7, attempt: 2 });
+    expect(quiz).toEqual({ questions: aiQuestions, servedBy: "gemini", model: "m" });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.path).toBe("/api/quiz");
+    expect(posts[0]?.body).toEqual({ files, seed: 7, attempt: 2 });
+    expect(warnings).toEqual([]);
+  });
+
+  it("cuts a reply of 8 valid questions to the first 5 (changed after review)", async () => {
+    const eight = [...aiQuestions, ...aiQuestions.slice(0, 3).map((q) => ({ ...q, id: `${q.id}-extra` }))];
+    expect(eight).toHaveLength(8);
+    const { backend } = setup(() => reply({ questions: eight, servedBy: "gemini", model: "m" }));
+    const quiz = await backend.makeQuiz({ map, files, seed: 0, attempt: 0 });
+    expect(quiz.questions).toEqual(aiQuestions);
+    expect(quiz.servedBy).toBe("gemini");
+  });
+
+  it("tops a reply of 3 questions up to 5 with local structural questions", async () => {
+    const { backend } = setup(() => reply({ questions: aiQuestions.slice(0, 3), servedBy: "nvidia" }));
+    const quiz = await backend.makeQuiz({ map, files, seed: 0, attempt: 0 });
+    expect(quiz.servedBy).toBe("nvidia");
+    expect(quiz.questions).toHaveLength(5);
+    expect(quiz.questions.filter((q) => q.origin === "ai")).toHaveLength(3);
+    expect(quiz.questions.filter((q) => q.origin === "structural")).toHaveLength(2);
+  });
+
+  it("drops questions about a file that was not sent", async () => {
+    const stray = { ...aiQuestions[0], source: { path: "src/other.ts" } };
+    const { backend } = setup(() => reply({ questions: [...aiQuestions.slice(0, 3), stray], servedBy: "gemini" }));
+    const quiz = await backend.makeQuiz({ map, files, seed: 0, attempt: 0 });
+    expect(quiz.questions.some((q) => q.source?.path === "src/other.ts")).toBe(false);
+  });
+
+  it("falls back to structural questions and says why, for each failure", async () => {
+    const cases: [string, () => Response | Promise<Response>][] = [
+      ["rate limited", () => new Response("<html>429</html>", { status: 429 })],
+      ["HTTP 500", () => reply({ error: "x" }, 500)],
+      ["invalid reply", () => reply({ questions: [], servedBy: "evil" })],
+      ["invalid reply", () => new Response("a".repeat(262_145))],
+      ["network", () => Promise.reject(new TypeError("redirect"))],
+      ["timeout", () => Promise.reject(new DOMException("stop", "AbortError"))],
+    ];
+    for (const [reason, respond] of cases) {
+      const { backend, warnings } = setup(respond);
+      const quiz = await backend.makeQuiz({ map, files, seed: 1, attempt: 0 });
+      expect(quiz.servedBy).toBe("structural");
+      expect(quiz.questions.length).toBeGreaterThan(0);
+      expect(quiz.questions.every((q) => q.origin === "structural")).toBe(true);
+      expect(warnings).toEqual([`Seance API unavailable (${reason}); questions from the code structure`]);
+    }
+  });
+
+  it("sends only the files that fit and makes no call when none fits", async () => {
+    const big = [{ path: "src/big.ts", content: "a".repeat(102_400) }];
+    const { backend, posts } = setup(() => reply({}));
+    const quiz = await backend.makeQuiz({ map: buildStructureMap(big), files: big, seed: 0, attempt: 0 });
+    expect(posts).toHaveLength(0);
+    expect(quiz.servedBy).toBe("structural");
+  });
+
+  it("grades through the API and falls back to keywords with a line", async () => {
+    const good = setup(() => reply({ score: 0.8, feedback: "Good.", rough: false, servedBy: "gemini" }));
+    expect(await good.backend.grade(explain, answer)).toEqual({ score: 0.8, feedback: "Good.", rough: false });
+    expect(good.posts[0]).toEqual({ path: "/api/grade", body: { item: explain, answer } });
+    const bad = setup(() => reply({}, 503));
+    const grade = await bad.backend.grade(explain, answer);
+    expect(grade.rough).toBe(true);
+    expect(grade.score).toBeGreaterThan(0.5);
+    expect(bad.warnings).toEqual(["Seance API unavailable (HTTP 503); graded by keywords"]);
+    const odd = setup(() => reply({ score: 7 }));
+    await odd.backend.grade(explain, answer);
+    expect(odd.warnings).toEqual(["Seance API unavailable (invalid reply); graded by keywords"]);
+  });
+
+  it("sends nothing for a blank answer and cuts a long answer to 2 000 characters", async () => {
+    const blank = setup(() => reply({}));
+    expect(await blank.backend.grade(explain, "   ")).toEqual({ score: 0, feedback: "No answer was given.", rough: false });
+    expect(blank.posts).toHaveLength(0);
+    const long = setup(() => reply({ score: 0.5, feedback: "ok", rough: false, servedBy: "gemini" }));
+    await long.backend.grade(explain, "x".repeat(3_000));
+    expect(long.posts[0]?.body.answer).toHaveLength(2_000);
   });
 });

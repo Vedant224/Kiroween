@@ -14,7 +14,8 @@ Seance gives a project rules for AI agents and this self-updating PROJECT.md, th
 | Quiz on the latest change | `seance quiz` | done (manual terminal check pending) |
 | SM-2 review of missed concepts | `seance review` | done (manual terminal check pending) |
 | MCP server for Kiro | `seance mcp` | planned |
-| Web app + hosted API | Netlify | planned |
+| Hosted API (`/api/structure`, `/api/quiz`, `/api/grade`) | Netlify Functions; `seance quiz` with `SEANCE_API_URL` | done (`netlify dev` check pending) |
+| Web app | Netlify | planned |
 
 ## Tasks
 | # | Task | Model | Status |
@@ -26,8 +27,8 @@ Seance gives a project rules for AI agents and this self-updating PROJECT.md, th
 | 5 | `seance init` | Sonnet 5.5 | done (Nov 29; IDE check passed) |
 | 6 | `seance sync` | Opus 5.5 | done (Nov 29); IDE hook check pending (user) |
 | 7 | `seance quiz` / `seance review` | Sonnet 5.5 | done (Nov 30); manual terminal check pending (user) |
-| 8 | Hosted backend (Netlify Functions) | Sonnet 5.5 | next |
-| 9 | Web app | Sonnet 5.5 | planned |
+| 8 | Hosted backend (Netlify Functions) | Sonnet 5.5 | done (Nov 30); `netlify dev` check pending (user) |
+| 9 | Web app | Sonnet 5.5 | next |
 | 10 | Deploy (Netlify power) + npm publish | Sonnet 5.5 | planned |
 | 11 | MCP server + Seance power | Opus 5.5 | planned |
 | 12 | Dogfood, docs, submission | Sonnet / Haiku | planned |
@@ -42,7 +43,7 @@ packages/core/  pure logic + tests (incl. AI schemas, prompts, response checks)
 packages/ai/    AI provider chain, generateQuiz, gradeExplanation (network I/O)
 packages/cli/   CLI commands: `init`, `sync`, `quiz`, `review` (commander + inquirer, git via execFile, AI via @seance/ai); `mcp` comes in Task 11
 packages/power/ Kiro power (Task 11)
-apps/web/       web app + netlify/functions (Task 8+)
+apps/web/       netlify/functions (3 entry files) + netlify/lib (handlers, body reader, deps); Vite web app from Task 9
 scripts/        hook helpers (log-usage.mjs)
 docs/           KIRO_USAGE.md, usage-log.md
 ```
@@ -77,6 +78,10 @@ docs/           KIRO_USAGE.md, usage-log.md
 - `seance quiz` / `seance review` (Task 7, spec `.kiro/specs/seance-quiz/`): the quiz uses the pending quiz files from `seance sync` (or the first 50 JS/TS files from `git ls-files` when there is none), prints a structure-map summary first, then asks 5 questions. Source: `--offline` = structural questions and no network; else the local AI chain when the user's own provider keys are in the shell environment; else structural. A one-line notice is printed before any code or answer is sent. Task 8 adds the hosted API as another `QuizBackend` (`packages/cli/src/quiz-backend.ts`) without changing the commands. The CLI does not load `.env` (a cloned repo could redirect `*_BASE_URL`).
 - Cards (Task 7, decided by Vedant Nov 29): only missed questions become SM-2 cards (D1); quality: choice correct 4, wrong 1; explain score >= 0.9 is 5, >= 0.7 is 4, >= 0.5 is 3, >= 0.25 is 2, > 0 is 1, else 0, so "missed" = quality below 3. Card key = concept + FNV-1a of path, kind and prompt (AI ids such as `ai:mcq:0` repeat across quizzes). Max 200 cards and 256 KB of state. The strict gate below the pass mark exits 1 and the retake is another `seance quiz` run with reshuffled choices (D2); without a valid `.seance/config.json` the gate is `soft` at 0.7. `seance review` shows up to 20 due cards with their stored question and reshuffled choices; only explain cards use the AI, for grading (D3).
 - Quiz safety (Task 7): every text from a model, the state file, a path or the map goes through `toPlainText` (removes ANSI/OSC/DCS escapes, control and bidi characters) before it is printed or put into a prompt; paths from `state.json` must pass `isSafeRelativePath`. Ctrl+C writes nothing (exit 130); no terminal exits 1, except `review` with nothing due (exit 0). The state is written once at the end; if `seance sync` changed it during the quiz, it is re-read and merged once, and a second change exits 1. `seance sync` (changed in Task 7 review) also skips `.kiro/seance/` and every `node_modules/` path, so Seance's own guard script is never quizzed or sent. Known limits: review cards can ask about code that changed since; no locking. Details: `.kiro/specs/seance-quiz/requirements.md` open questions.
+
+- Hosted API (Task 8, spec `.kiro/specs/hosted-api/`): `POST /api/structure`, `/api/quiz`, `/api/grade` as Netlify v2 functions in `apps/web/netlify/functions/`; thin entry files call handlers in `apps/web/netlify/lib/` with injected deps (env, client factory, clock, limiter, log). No new npm package: a local `NetlifyContext` type instead of `@netlify/functions`, and `netlify-cli` is not in any `package.json` (manual check: `npx -y netlify-cli@27.20.1 dev` in `apps/web`). Order per request: method (405), rate limit (429 + `Retry-After`), content type (415), body read with a 102,400-byte cap counted while streaming (413), JSON and strict zod schema (400, unknown keys rejected, no zod text or stacks in replies). `/api/quiz` takes files only and builds the map server-side; a client map is never accepted. `/api/structure` checks its own output with the capped `StructureMapSchema` (50 files, 2,000 entries per list, 500 chars per name; 422 on failure). `/api/grade` checks the item with `QuizItemSchema` (explain only) before `gradeExplanation`. AI failure is still 200 with the structural questions or keyword grade and `servedBy`. Client IP only from `context.ip` (IPv6 keyed by /64). One log line per request (route, status, ms, servedBy, error name), never bodies, code, answers, keys, URLs or IPs. No CORS headers. Shared schemas, errors, rate limiter and client helpers live in core (`api-schemas.ts`, `api-errors.ts`, `rate-limit.ts`, `structure-map-schema.ts`, `api-client.ts`) for Task 9.
+- Task 8 decisions (Vedant, Nov 30): D1 the CLI uses the hosted API only when `SEANCE_API_URL` is set and the user has no own keys (own keys always win), and asks Yes/No once per run before the first send (Yes preselected; No = structural, nothing sent). D2 two rate-limit layers: Netlify `config.rateLimit` per IP (quiz 6/min, grade 20/min; the free plan allows 2 rules, so `/api/structure` has none) and an in-memory per-instance limiter (quiz 20, grade 60, structure 60 per 10 min, max 5,000 keys; resets on cold start). D3 hosted AI limits 10 s per target and 20 s per chain via `hostedChainConfig`; env may lower them but never above 15 s / 24 s (Netlify's sync limit is 60 s today; older docs said 26 s).
+- CLI hosted backend (Task 8): `SEANCE_API_URL` from the shell env (`http:` only for localhost); `DEFAULT_API_URL` stays `undefined` until Task 10. Requests use `redirect: "error"`, a 30 s timeout and a 256 KB response cap; replies are zod-checked, cut to 5 questions, and questions about unsent paths are dropped; any failure falls back to structural questions or keyword grading. Files are trimmed to fit 100 KB only after a Yes. Known limits: explain answers are also sent after a Yes (README must say so), a bad `SEANCE_API_URL` is ignored silently. Details: `.kiro/specs/hosted-api/requirements.md` open questions 20-32.
 
 <!-- seance:auto:start -->
 _Auto section: filled by `seance sync` once Task 6 is done._

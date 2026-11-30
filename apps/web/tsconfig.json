@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": ["netlify/**/*.ts"],
+  "exclude": ["netlify/**/*.test.ts", "netlify/**/test-support/**"]
+}

@@ -1024,7 +1024,7 @@ describe("generateStructuralQuestions properties", () => {
       }),
       { numRuns: 30 },
     );
-  });
+  }, 20_000); // takes about 1.5 s alone; timed out at the 5 s default once under full parallel load
 
   it("P8: ids are unique, the count is respected, and the same input gives the same output", () => {
     fc.assert(

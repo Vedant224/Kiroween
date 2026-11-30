@@ -1,8 +1,9 @@
 // Where `seance quiz` and `seance review` get their questions and grades from: structural questions and keyword grading
-// (no network), or the user's own AI providers through @seance/ai. Task 8 adds a hosted backend behind the same interface.
+// (no network), the user's own AI providers through @seance/ai, or the Seance hosted API (Task 8), all behind the same interface.
 import { generateQuiz, gradeExplanation, type ChainConfig, type ClientFactory } from "@seance/ai";
-import { AI_LIMITS, QuizItemSchema, generateStructuralQuestions, keywordGrade } from "@seance/core";
+import { AI_LIMITS, QuizItemSchema, fillQuiz, fitQuizFiles, generateStructuralQuestions, keywordGrade, parseGradeResponse, parseQuizResponse } from "@seance/core";
 import type { QuizItem, QuizSource, SourceFile, StructureMap } from "@seance/core";
+import type { HostedApi } from "./hosted-api.js";
 
 export interface QuizInput {
   map: StructureMap;
@@ -16,6 +17,8 @@ export interface QuizBackend {
   sendsCode: boolean;
   /** The configured provider names (`gemini, nvidia`), or `none`. Never keys or URLs. */
   label: string;
+  /** Where code and answers go, for the notice lines: `your AI providers (gemini)` or `the Seance API (host)`; `this computer` when nothing is sent. */
+  destination: string;
   makeQuiz(input: QuizInput): Promise<{ questions: QuizItem[]; servedBy: string; model?: string }>;
   grade(item: QuizItem, answer: string): Promise<{ score: number; feedback: string; rough: boolean }>;
 }
@@ -50,6 +53,7 @@ function structuralBackend(source: "offline" | "structural"): QuizBackend {
     source,
     sendsCode: false,
     label: "none",
+    destination: "this computer",
     makeQuiz: async (input) => {
       const questions: QuizItem[] = [];
       for (const question of generateStructuralQuestions(input.map, { count: QUESTION_COUNT, seed: input.seed, attempt: input.attempt })) {
@@ -62,14 +66,62 @@ function structuralBackend(source: "offline" | "structural"): QuizBackend {
   };
 }
 
-/** Makes the backend for a source. `local-ai` calls `generateQuiz` and `gradeExplanation`, which fall back on their own. */
-export function createBackend(source: QuizSource, deps: { config: ChainConfig; clientFactory?: ClientFactory }): QuizBackend {
+/** The hosted backend: asks the Seance API, and uses the structural questions or keyword grading when the API fails (requirements 9.7, 9.8). */
+function hostedBackend(hosted: HostedApi, warn: (line: string) => void): QuizBackend {
+  const local = structuralBackend("structural");
+  return {
+    source: "hosted",
+    sendsCode: true,
+    label: hosted.host,
+    destination: `the Seance API (${hosted.host})`,
+    makeQuiz: async (input) => {
+      const fallback = await local.makeQuiz(input);
+      const fit = fitQuizFiles(input.files, { seed: input.seed, attempt: input.attempt });
+      if (fit.files.length === 0) return fallback;
+      const reply = await hosted.post("/api/quiz", { files: fit.files, seed: input.seed, attempt: input.attempt });
+      const parsed = reply.ok ? parseQuizResponse(reply.json, fit.files.map((file) => file.path)) : null;
+      if (parsed === null) {
+        warn(`Seance API unavailable (${reply.ok ? "invalid reply" : reply.reason}); questions from the code structure`);
+        return fallback;
+      }
+      // 1-4 valid questions are topped up with local structural ones, as for the local AI chain; more than 5 are cut to 5 (changed after review).
+      const questions = parsed.questions.length >= QUESTION_COUNT ? parsed.questions.slice(0, QUESTION_COUNT) : fillQuiz(parsed.questions, generateStructuralQuestions(input.map, { count: QUESTION_COUNT, seed: input.seed, attempt: input.attempt }));
+      return { questions, servedBy: parsed.servedBy, ...(parsed.model === undefined ? {} : { model: parsed.model }) };
+    },
+    grade: async (item, answer) => {
+      const text = answer.slice(0, AI_LIMITS.maxAnswerChars);
+      explainRubric(item);
+      if (text.trim() === "") return gradeByKeywords(item, text); // a blank answer is a sure 0: nothing is sent
+      const reply = await hosted.post("/api/grade", { item, answer: text });
+      const parsed = reply.ok ? parseGradeResponse(reply.json) : null;
+      if (parsed === null) {
+        warn(`Seance API unavailable (${reply.ok ? "invalid reply" : reply.reason}); graded by keywords`);
+        return gradeByKeywords(item, text);
+      }
+      return { score: parsed.score, feedback: parsed.feedback, rough: parsed.rough };
+    },
+  };
+}
+
+/**
+ * Makes the backend for a source. `local-ai` calls `generateQuiz` and `gradeExplanation`, which fall back on their own.
+ * `hosted` needs `deps.hosted`; `deps.warn` receives the "API unavailable" lines.
+ */
+export function createBackend(
+  source: QuizSource,
+  deps: { config: ChainConfig; clientFactory?: ClientFactory; hosted?: HostedApi; warn?: (line: string) => void },
+): QuizBackend {
+  if (source === "hosted") {
+    if (deps.hosted === undefined) throw new RangeError("the hosted source needs a HostedApi");
+    return hostedBackend(deps.hosted, deps.warn ?? (() => undefined));
+  }
   if (source !== "local-ai") return structuralBackend(source);
   const chain = deps.clientFactory === undefined ? { config: deps.config } : { config: deps.config, clientFactory: deps.clientFactory };
   return {
     source,
     sendsCode: true,
     label: providerLabel(deps.config),
+    destination: `your AI providers (${providerLabel(deps.config)})`,
     makeQuiz: async (input) => {
       const quiz = await generateQuiz(input, chain);
       return { questions: quiz.questions, servedBy: quiz.servedBy, ...(quiz.model === undefined ? {} : { model: quiz.model }) };
