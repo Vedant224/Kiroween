@@ -23,7 +23,7 @@ export type {
   SourceFile,
   StructureMap,
 } from "./structure-map.js";
-export { generateStructuralQuestions } from "./structural-questions.js";
+export { fnv1a32, generateStructuralQuestions } from "./structural-questions.js";
 export type { StructuralConcept, StructuralQuestion, StructuralQuestionOptions } from "./structural-questions.js";
 export {
   AI_LIMITS,
@@ -141,3 +141,9 @@ export type { ApiErrorCode, ApiErrorResponse } from "./api-errors.js";
 export { HOSTED_RATE_RULES, RATE_MAX_KEYS, createRateLimiter, rateKey } from "./rate-limit.js";
 export type { RateDecision, RateLimiter, RateRule } from "./rate-limit.js";
 export { fitQuizFiles, parseApiUrl, parseGradeResponse, parseQuizResponse } from "./api-client.js";
+// Task 9 (web app): quiz assembly from an API reply or the map alone.
+export { QUIZ_SIZE, assembleQuiz } from "./quiz-assembly.js";
+export type { AssembledQuiz } from "./quiz-assembly.js";
+// Task 9 review: strict schemas for the last result and the consent flag the web app stores.
+export { ConsentSchema, LastResultSchema, STORED_LIMITS } from "./stored-schemas.js";
+export type { LastResult } from "./stored-schemas.js";

@@ -2,7 +2,8 @@
 // fitting files under the body cap, and checking what the API sends back. Pure: no fetch, env or clock here.
 import { API_LIMITS, GradeResponseSchema, QuizResponseSchema, type GradeResponse, type QuizResponse } from "./api-schemas.js";
 import { QuizItemSchema, type QuizItem } from "./ai-schemas.js";
-import { normalisePath, type SourceFile } from "./structure-map.js";
+import { normalisePath } from "./map-basics.js";
+import type { SourceFile } from "./structure-map.js";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 

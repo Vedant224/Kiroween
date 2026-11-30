@@ -2,7 +2,7 @@
 // and a grading request (rubric + the student's answer). Pure and deterministic: same input, same text.
 import { AI_LIMITS, QUIZ_CONCEPTS } from "./ai-schemas.js";
 import type { QuizItem } from "./ai-schemas.js";
-import { normalisePath } from "./structure-map.js";
+import { normalisePath } from "./map-basics.js";
 import type { FileEntry, SourceFile, StructureMap } from "./structure-map.js";
 
 export interface ChatMessage {

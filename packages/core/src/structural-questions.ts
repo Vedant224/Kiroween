@@ -1,13 +1,7 @@
 // Structural questions: turns a structure map into multiple-choice quiz questions with no AI.
 // Pure and deterministic: the same map and options always give the same questions.
-import {
-  MAX_MENTIONED_NAMES,
-  type ClassEntry,
-  type FileEntry,
-  type FunctionEntry,
-  type MethodEntry,
-  type StructureMap,
-} from "./structure-map.js";
+import { MAX_MENTIONED_NAMES } from "./map-basics.js";
+import type { ClassEntry, FileEntry, FunctionEntry, MethodEntry, StructureMap } from "./structure-map.js";
 
 /** The skill a question tests. These tags become SM-2 card names, so do not rename them. */
 export type StructuralConcept = "exports" | "imports" | "call-graph" | "classes" | "async-functions" | "parameters";

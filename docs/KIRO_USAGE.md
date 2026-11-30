@@ -9,7 +9,7 @@ Raw per-turn data comes from `docs/usage-log.md`, written by the `log-usage` Sto
 - **CLI:** planned for running the custom agents and one headless task run.
 - **Web:** planned for Task 12 (README as a cloud session that opens a PR).
 - **Crew:** optional daily job (summarize usage log, remind about due reviews).
-- So far (Tasks 1-8) only the IDE has been used. Task 1 ran in a Vibe session; Tasks 2-4 and 6-8 ran from an IDE chat on Opus 5.5 that acted as an orchestrator and dispatched the custom agents as sub-agents. CLI, Web and Crew are still to try.
+- So far (Tasks 1-9) only the IDE has been used. Task 1 ran in a Vibe session; Tasks 2-4 and 6-9 ran from an IDE chat on Opus 5.5 that acted as an orchestrator and dispatched the custom agents as sub-agents. CLI, Web and Crew are still to try.
 - How they differed: _fill in after trying the CLI and Web._
 - **(Vedant):**
 
@@ -62,6 +62,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - Manual: `model-budget.md` (load with `#model-budget`).
 - Strategy: keep always-on files tiny because they are resent every turn; point agents to `PROJECT.md` instead of scanning the repo. Seance's own product idea saves credits while building Seance.
 - Biggest difference so far: the `security.md` rule "avoid versions published in the last 7 days". It made Kiro check package ages before every install. It found too-new versions of vitest, fast-check, @types/node, Babel and openai, and six too-new packages pulled in underneath them, all pinned to older versions. It also triggered a search for security news before each new package (Babel, openai, zod).
+- Task 9: the always-on rule "avoid versions published in the last 7 days" led to Vite 8.3.8 instead of 8.4.0 (4 days old), @types/react 19.3.0 instead of 19.3.3, and a search that found Vite's critical dev-server advisory of Nov 10 (GHSA-p4f5-76q4-ffq7, fixed in 8.3.7), so the pinned version is a patched one and the spec forbids exposing the dev server. The same check ruled out jsdom 31, which needs a newer Node than this machine has, so the web tests run in node.
 - Steering also records my own working preferences as rules. "Commit and push after every task" and "fix every review finding now, not later" were added during the build after I asked for them, and every later session follows them.
 - **(Vedant):**
 
@@ -79,6 +80,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - Task 4: 16 new properties: 7 in `packages/core` (P7, P8 x2, P9, P10, P11 and "checkGrade never throws") and 9 in `packages/ai` (chain: P3, P4, P5; quiz: P1, P2+P3, P5; grade: P6 twice and P5). Bugs PBT caught: none in the code; all passed on the first run, so 8 temporary mutations were applied to check that the tests can fail (3 in the chain, 5 in the checks), and each one failed at least one test. P10 did find a spec gap: my first key-point generator used the word "returns", which is a stop word, so the exact sentence scored 0 (spec open question 15). Two property runs also hit the 100 KB map limit with padded files, a test generator bug fixed by capping the padding.
 - Task 6: 10 properties (P1-P10): text outside the `seance:auto` markers is kept byte for byte (generators add CR, LF, a BOM and marker-like text), the merge is idempotent, the git output parsers round-trip, the change list keeps every path under its cap (`kept + omitted = distinct paths`, also for paths of 485-518 characters after review), and unknown state keys survive. Bugs PBT caught: none; the two real bugs (planted `git.exe`, no baseline) were found by the reviewer with real commands, not by properties.
 - Task 7: properties P1-P9 for the quiz logic: `toPlainText` leaves no escape, control or bidi character for any input, reshuffled choices keep the same correct answer, a question is missed exactly when its SM-2 quality is below 3, card keys ignore ids and choice order, and the state stays under its caps. Bug found in the tests, not the code: the reviewer showed that P6 never reached the "card already exists" branch, because random questions almost never matched random cards. The generator now draws some questions from the state's own cards, and the property asserts that all three branches ran.
+- Task 9: W1-W11 for the web logic: quiz assembly always gives valid questions for any reply, reading an API reply never throws for any status and text, a pasted file that passes the check always fits the 100 KB request, every failure maps to a short fixed message, stored state never crashes and keeps at most 200 valid cards for any string, the answer reducer matches an independent oracle for any action sequence, `displayText` leaves no control or bidi character, and (after review) the screen guard drops a late reply exactly when the user changed screen. The reviewer's `__proto__` card idea was checked: zod already drops that key, so the revert of the fix could not fail; the test now pins the dropped-card count instead.
 - **(Vedant):**
 
 ## 8. Kiro powers
@@ -87,7 +89,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 
 ## 9. Hand-written vs generated
 - Task 1: the plan and the model/credit rules came from my conversation with Kiro; the scaffolding files were generated by Kiro (Sonnet 5.5) in a Vibe session.
-- Tasks 2-8: specs and code were generated by the custom agents (Task 8: asking before the CLI sends code, two rate-limit layers and the hosted time limits were my decisions). My part was the product decisions in each spec (strict gate default, 365-day cap, rounded ease, keeping SM-2 over FSRS, reshuffling answers on retakes, the `openai` SDK over LangChain) and approving each step.
+- Tasks 2-9: specs and code were generated by the custom agents (Task 8: asking before the CLI sends code, two rate-limit layers and the hosted time limits were my decisions; Task 9: I told the orchestrator to take the recommended defaults). My part was the product decisions in each spec (strict gate default, 365-day cap, rounded ease, keeping SM-2 over FSRS, reshuffling answers on retakes, the `openai` SDK over LangChain) and approving each step.
 - **(Vedant):**
 
 ## Task log
@@ -186,6 +188,23 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - Review (one round, no blocker, so no second round): six should-fix items, all fixed spec first and each checked by reverting the fix: a mojibake byte-count test that could not fail, no proof that handlers use the hosted limits, a hosted reply with more than 5 questions accepted, the CLI trimming files before the consent question (so a "No" quizzed on fewer files), two untested CLI branches, and a rate-limit property that a limiter denying everything would pass. Five nits became known limits (open questions 27-31), plus a longer timeout for a slow property test that timed out once under full load (32).
 - Pending (user): the manual `netlify dev` check in `tasks.md` step 11.
 
+### Task 9: web app (Nov 30, spec `.kiro/specs/web-app/`, architect -> builder -> reviewer)
+- What was implemented:
+  - A React web app in `apps/web/src/` (Vite, Tailwind, hand-written shadcn-style Button, Card, Badge, Input and Textarea), dark theme with one accent and light Halloween wording ("Summon", "The spirits ask...", "Banish doubts").
+  - **Summon:** paste one JS/TS file (name + code) or load the demo project (the four fixture files of the core tests). Before pasted code is sent, a dialog says that it goes to the Seance API and on to AI providers; Cancel sends nothing, and a checkbox can remember the answer on this device. The demo is sent without asking.
+  - **Structure map:** the map from `POST /api/structure` is shown before the quiz, file by file (imports, exports, functions, classes), with a one-line summary. This is the product's differentiator, so it comes first.
+  - **Quiz:** 5 questions from `POST /api/quiz`, one at a time; each shows the file and function it is about ("grounded in"). Choices are real buttons usable with the keyboard; after an answer, focus moves to Next. Explain answers are graded through `/api/grade`.
+  - **Results:** score, gate result, which provider and model made the questions (or "structural"), and "Banish doubts", which retakes the same questions with reshuffled choices without another AI call. Missed questions become SM-2 cards with the same core logic as the CLI.
+  - **Review:** due cards from localStorage, rescheduled with SM-2; **Project:** the demo PROJECT.md as plain text.
+  - **Failures:** each API error status gets its own friendly message (429 shows when to retry); if the quiz API fails, the browser makes structural questions from the map it already has, and grading falls back to keywords. An error boundary shows a "Start again" message instead of a blank page.
+  - **Safety:** all model, user and file text is plain React text with control and bidi characters removed, and a test fails if `src/` uses `dangerouslySetInnerHTML`, `innerHTML` or `href=`. Every request and reply is checked with the core zod schemas, and localStorage is validated and size-capped on read.
+  - **Bundle:** one JS file of about 395 KB (124 KB gzip). Babel stays on the server: the Babel-free constants moved to `core/map-basics.ts`, core is marked `"sideEffects": false`, and `scripts/check-bundle.mjs` fails the build if Babel's text appears in the bundle.
+- Decisions (Vedant: take the recommended defaults): ask before every Summon of pasted code (D1), build the map on the server (D2), retake = reshuffle (D3).
+- Dependencies: react 19.3.1, react-dom 19.3.1, class-variance-authority 0.7.1, clsx 2.1.1, tailwind-merge 3.7.1, @radix-ui/react-slot 1.5.0; dev: vite 8.3.8, @vitejs/plugin-react 6.3.0, tailwindcss and @tailwindcss/vite 4.3.5, @types/react and @types/react-dom 19.3.0. The install added 30 packages, all at least 11 days old, so no `overrides` were needed; `npm audit`: 0 vulnerabilities. Not used: the `shadcn` CLI (it would install unpinned latest versions), lucide-react, tw-animate-css and jsdom.
+- Tests: 1,285 in the repo (core 854, ai 74, cli 191, web 166). Web logic lives in `src/lib/` and is tested in node; markup and accessibility checks render with `react-dom/server`.
+- Review (one round, no blocker): should-fix items were localStorage validated by hand instead of zod (moved to `LastResultSchema`/`ConsentSchema` in core, no new dependency), a bundle guard that a Babel upgrade could silently disable (now tested), choices that lost keyboard focus and dimmed the answer labels after answering, a consent panel that appeared off-screen without focus, and no error boundary. Two cheap nits were fixed too (a `__proto__` card key, and late replies pulling the user back to an old screen). Each fix was checked by reverting it; one revert could not fail, because zod already drops `__proto__`, which is recorded. Five nits became known limits (open questions 22-26).
+- Tooling: an edit script of the builder wrote a stray `App.tsx` in the repo root; it was deleted before the commit.
+- Pending (user): the browser check in `tasks.md` step 12 with `npx -y netlify-cli@27.20.1 dev` in `apps/web`.
 ## Credit log
 Start: 3,995 credits (Nov 26). Checkpoints: Nov 27 >= 3,300, Nov 29 >= 2,400, Dec 1 >= 1,400, Dec 3 >= 600.
 

@@ -2,7 +2,7 @@
 // (to check what clients send) and by the CLI and web app (to check what the API sends back). Pure: no I/O.
 import { z } from "zod";
 import { QuizItemSchema, AI_LIMITS, type QuizItem } from "./ai-schemas.js";
-import { normalisePath } from "./structure-map.js";
+import { normalisePath } from "./map-basics.js";
 import { StructureMapSchema } from "./structure-map-schema.js";
 
 /** Every size limit of the API in one place. */
