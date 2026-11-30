@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// Entry point of the `seance` command: builds the commander program and wires `init` and `sync` to the real terminal.
-// Later tasks add `quiz`, `review` and `mcp` here, one file per command in ./commands.
+// Entry point of the `seance` command: builds the commander program and wires `init`, `sync`, `quiz` and `review` to the real terminal.
+// A later task adds `mcp` here, one file per command in ./commands.
 import { readFile } from "node:fs/promises";
 import { Command } from "commander";
 import { runInit, type InitOptions } from "./commands/init.js";
+import { runQuiz, type QuizOptions } from "./commands/quiz.js";
+import { runReview, type ReviewOptions } from "./commands/review.js";
 import { runSync, type SyncOptions } from "./commands/sync.js";
 import { createInquirerPrompter } from "./prompter.js";
 
@@ -55,6 +57,36 @@ async function main(): Promise<void> {
     .option("--dry-run", "show the new auto section and write nothing")
     .action(async (options: SyncOptions) => {
       process.exitCode = await runSync(options, { cwd: process.cwd(), out: (line) => console.log(line), now: () => new Date() });
+    });
+  program
+    .command("quiz")
+    .description("Quiz yourself on the latest change")
+    .option("--dir <path>", "project folder (default: the current folder)")
+    .option("--offline", "make questions from the code structure only; send nothing to an AI provider")
+    .action(async (options: QuizOptions) => {
+      process.exitCode = await runQuiz(options, {
+        cwd: process.cwd(),
+        out: (line) => console.log(line),
+        prompter: createInquirerPrompter(),
+        isTTY: process.stdin.isTTY === true,
+        now: () => new Date(),
+        env: process.env,
+      });
+    });
+  program
+    .command("review")
+    .description("Review missed concepts that are due")
+    .option("--dir <path>", "project folder (default: the current folder)")
+    .option("--offline", "grade explain cards by keywords; send nothing to an AI provider")
+    .action(async (options: ReviewOptions) => {
+      process.exitCode = await runReview(options, {
+        cwd: process.cwd(),
+        out: (line) => console.log(line),
+        prompter: createInquirerPrompter(),
+        isTTY: process.stdin.isTTY === true,
+        now: () => new Date(),
+        env: process.env,
+      });
     });
   await program.parseAsync(process.argv);
 }

@@ -26,9 +26,13 @@ function compareText(a: string, b: string): number {
   if (a < b) return -1;
   return a > b ? 1 : 0;
 }
-/** Paths sync drops silently: PROJECT.md, everything under `.seance/`, and names with CR, LF or U+FFFD. */
+/**
+ * Paths sync drops silently: PROJECT.md, everything under `.seance/` and `.kiro/seance/` (Seance's own generated files),
+ * any path with a `node_modules/` folder (at the start or after a `/`), and names with CR, LF or U+FFFD.
+ */
 function isReservedPath(path: string): boolean {
-  if (path === "PROJECT.md" || path === ".seance" || path.startsWith(".seance/")) return true;
+  if (path === "PROJECT.md" || path === ".seance" || path.startsWith(".seance/") || path.startsWith(".kiro/seance/")) return true;
+  if (path.startsWith("node_modules/") || path.includes("/node_modules/")) return true;
   return path.includes("\r") || path.includes("\n") || path.includes("\uFFFD");
 }
 /** A path the state file could not store (its schema allows `STATE_LIMITS.maxPathChars` characters). */

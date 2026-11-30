@@ -14,11 +14,11 @@
     "apps/*"
   ],
   "scripts": {
-    "test": "npm run build -w @seance/core && vitest run",
+    "test": "npm run build -w @seance/core && npm run build -w @seance/ai && vitest run",
     "test:core": "vitest run packages/core",
     "test:ai": "npm run build -w @seance/core && vitest run packages/ai",
-    "test:cli": "npm run build -w @seance/core && vitest run packages/cli",
-    "typecheck": "tsc -p packages/core/tsconfig.check.json && npm run build -w @seance/core && tsc -p packages/ai/tsconfig.check.json && tsc -p packages/cli/tsconfig.check.json",
+    "test:cli": "npm run build -w @seance/core && npm run build -w @seance/ai && vitest run packages/cli",
+    "typecheck": "tsc -p packages/core/tsconfig.check.json && npm run build -w @seance/core && tsc -p packages/ai/tsconfig.check.json && npm run build -w @seance/ai && tsc -p packages/cli/tsconfig.check.json",
     "demo:review": "npm run build -w @seance/core && node scripts/demo-review.mjs",
     "demo:quiz": "npm run build -w @seance/core && npm run build -w @seance/ai && node --env-file-if-exists=.env scripts/demo-quiz.mjs",
     "demo:map": "npm run build -w @seance/core && node scripts/demo-map.mjs",

@@ -22,8 +22,11 @@ describe("isExcludedPath", () => {
   it("excludes PROJECT.md, .seance and names with CR, LF or U+FFFD", () => {
     for (const path of ["PROJECT.md", ".seance", ".seance/state.json", "a\nb", "a\rb", "a\uFFFDb"]) expect(isExcludedPath(path)).toBe(true);
   });
+  it("excludes Seance's generated hook files and any node_modules folder (changed after review)", () => {
+    for (const path of [".kiro/seance/dependency-guard.mjs", "node_modules/a/index.js", "packages/x/node_modules/y.js"]) expect(isExcludedPath(path)).toBe(true);
+  });
   it("keeps look-alikes", () => {
-    for (const path of ["docs/PROJECT.md", ".seancex/a", "src/a.ts"]) expect(isExcludedPath(path)).toBe(false);
+    for (const path of ["docs/PROJECT.md", ".seancex/a", "src/a.ts", ".kiro/seance", ".kiro/seancex/a.js", ".kiro/hooks/a.js", "my_node_modules/a.js", "src/node_modules.ts"]) expect(isExcludedPath(path)).toBe(false);
   });
   it("excludes a path over 500 characters but not one of exactly 500", () => {
     expect(isExcludedPath("a".repeat(STATE_LIMITS.maxPathChars + 1))).toBe(true);

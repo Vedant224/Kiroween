@@ -11,8 +11,8 @@ Seance gives a project rules for AI agents and this self-updating PROJECT.md, th
 |---|---|---|
 | Agent rules + PROJECT.md + hooks + tutor agent | `seance init` | done |
 | Auto-update PROJECT.md from git diff | `seance sync` (PostTaskExec hook) | done (IDE hook check pending) |
-| Quiz on the latest change | `seance quiz` | planned |
-| SM-2 review of missed concepts | `seance review` | planned |
+| Quiz on the latest change | `seance quiz` | done (manual terminal check pending) |
+| SM-2 review of missed concepts | `seance review` | done (manual terminal check pending) |
 | MCP server for Kiro | `seance mcp` | planned |
 | Web app + hosted API | Netlify | planned |
 
@@ -25,8 +25,8 @@ Seance gives a project rules for AI agents and this self-updating PROJECT.md, th
 | 4 | AI provider chain | Opus 5.5 | done (Nov 29) |
 | 5 | `seance init` | Sonnet 5.5 | done (Nov 29; IDE check passed) |
 | 6 | `seance sync` | Opus 5.5 | done (Nov 29); IDE hook check pending (user) |
-| 7 | `seance quiz` / `seance review` | Sonnet 5.5 | next |
-| 8 | Hosted backend (Netlify Functions) | Sonnet 5.5 | planned |
+| 7 | `seance quiz` / `seance review` | Sonnet 5.5 | done (Nov 30); manual terminal check pending (user) |
+| 8 | Hosted backend (Netlify Functions) | Sonnet 5.5 | next |
 | 9 | Web app | Sonnet 5.5 | planned |
 | 10 | Deploy (Netlify power) + npm publish | Sonnet 5.5 | planned |
 | 11 | MCP server + Seance power | Opus 5.5 | planned |
@@ -40,7 +40,7 @@ TypeScript (ESM), Node >=22.13, npm workspaces, vitest + fast-check, zod, @babel
 .kiro/          steering/ agents/ hooks/ specs/ (settings/ from Task 11)
 packages/core/  pure logic + tests (incl. AI schemas, prompts, response checks)
 packages/ai/    AI provider chain, generateQuiz, gradeExplanation (network I/O)
-packages/cli/   CLI commands: `init`, `sync` (commander + inquirer, git via execFile); quiz/review/mcp come in Tasks 7, 11
+packages/cli/   CLI commands: `init`, `sync`, `quiz`, `review` (commander + inquirer, git via execFile, AI via @seance/ai); `mcp` comes in Task 11
 packages/power/ Kiro power (Task 11)
 apps/web/       web app + netlify/functions (Task 8+)
 scripts/        hook helpers (log-usage.mjs)
@@ -74,6 +74,10 @@ docs/           KIRO_USAGE.md, usage-log.md
 - `seance sync` (Task 6, spec `.kiro/specs/seance-sync/`): no AI call in sync (decided Nov 29; the AI quiz is made at `seance quiz` time from the pending files, so only the changelog wording would differ, and the hook stays a few seconds, offline and free). Changes = working tree against the last synced commit plus untracked files, minus files whose `git hash-object` is the same as at the last sync (Vedant). The auto section is a "Latest change" table (up to 20 files with exports) plus the last 10 changelog lines (Vedant); older entries are read back from PROJECT.md, so history survives a fresh clone. The first sync on a clean tree only records a baseline in `.seance/state.json`. Exit 0 on every skip (no git, not a repo, git failure, no changes, missing/unmarked/non-UTF-8/over-1 MB PROJECT.md, invalid state file); exit 1 only for a bad `--dir` or a failed write. Caps: 200 paths, 50 map files, 10 git calls of 10 s each, 1 MB git output.
 - Git is run through `execFile` with an absolute path found by walking only absolute `PATH` entries (Task 6 review: on Windows a bare `execFile("git", { cwd })` ran a `git.exe` planted in the repo). Flags: `-c core.fsmonitor=false`, `GIT_OPTIONAL_LOCKS=0`, `--no-ext-diff`, `--no-textconv`, `hash-object --no-filters`. Clean/smudge filters and LFS still run during `git diff`, so sync is not safe in an untrusted prepared folder (known limit).
 - `.seance/state.json` (Task 6): `schemaVersion: 1`, `lastSync`, `pendingQuiz` (structural `QuizItem`s + file paths, newest change only), `cards` (empty, for Task 7). Unknown keys survive at the top level, in `pendingQuiz` and in each card; `lastSync` is strict, so Task 7 must add fields elsewhere. Known limits: a repo without `.gitignore` lists `node_modules` as untracked (README must say to have one); the 200-path cap comes before the snapshot filter; a baseline in a repo with no commits misses a commit made before the next sync. Details: `.kiro/specs/seance-sync/requirements.md` open questions 25-31.
+- `seance quiz` / `seance review` (Task 7, spec `.kiro/specs/seance-quiz/`): the quiz uses the pending quiz files from `seance sync` (or the first 50 JS/TS files from `git ls-files` when there is none), prints a structure-map summary first, then asks 5 questions. Source: `--offline` = structural questions and no network; else the local AI chain when the user's own provider keys are in the shell environment; else structural. A one-line notice is printed before any code or answer is sent. Task 8 adds the hosted API as another `QuizBackend` (`packages/cli/src/quiz-backend.ts`) without changing the commands. The CLI does not load `.env` (a cloned repo could redirect `*_BASE_URL`).
+- Cards (Task 7, decided by Vedant Nov 29): only missed questions become SM-2 cards (D1); quality: choice correct 4, wrong 1; explain score >= 0.9 is 5, >= 0.7 is 4, >= 0.5 is 3, >= 0.25 is 2, > 0 is 1, else 0, so "missed" = quality below 3. Card key = concept + FNV-1a of path, kind and prompt (AI ids such as `ai:mcq:0` repeat across quizzes). Max 200 cards and 256 KB of state. The strict gate below the pass mark exits 1 and the retake is another `seance quiz` run with reshuffled choices (D2); without a valid `.seance/config.json` the gate is `soft` at 0.7. `seance review` shows up to 20 due cards with their stored question and reshuffled choices; only explain cards use the AI, for grading (D3).
+- Quiz safety (Task 7): every text from a model, the state file, a path or the map goes through `toPlainText` (removes ANSI/OSC/DCS escapes, control and bidi characters) before it is printed or put into a prompt; paths from `state.json` must pass `isSafeRelativePath`. Ctrl+C writes nothing (exit 130); no terminal exits 1, except `review` with nothing due (exit 0). The state is written once at the end; if `seance sync` changed it during the quiz, it is re-read and merged once, and a second change exits 1. `seance sync` (changed in Task 7 review) also skips `.kiro/seance/` and every `node_modules/` path, so Seance's own guard script is never quizzed or sent. Known limits: review cards can ask about code that changed since; no locking. Details: `.kiro/specs/seance-quiz/requirements.md` open questions.
+
 <!-- seance:auto:start -->
 _Auto section: filled by `seance sync` once Task 6 is done._
 <!-- seance:auto:end -->

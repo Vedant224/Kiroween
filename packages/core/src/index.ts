@@ -1,6 +1,7 @@
 // Public entry point for @seance/core.
 // Re-exports the review engine (sm2, gate, scoring) and the structure map with its question generator.
 // Task 4 adds the AI schemas, prompt builders and response checks (no network here; that is @seance/ai).
+// Task 7 adds the quiz and review modules (listed at the end of this file).
 // Task 5 (`seance init`) adds markers, the manifest, write decisions, the checklist and project detection.
 
 export { MAX_INTERVAL_DAYS, newCard, nextReview } from "./sm2.js";
@@ -88,3 +89,35 @@ export {
 export type { ChangeKind, ChangedFile, RawChange } from "./sync-changes.js";
 export { ENTRY_PATTERN, MAX_CHANGELOG, MAX_ENTRY_CHARS, MAX_TABLE_ROWS, cleanInline, formatChangelogEntry, parseChangelog, renderAutoBody } from "./sync-render.js";
 export type { SyncSummary } from "./sync-render.js";
+// Task 7 (`seance quiz`, `seance review`): terminal-safe text, map summary, quiz session, review cards and state updates.
+export { toPlainText } from "./terminal-text.js";
+export type { PlainTextOptions } from "./terminal-text.js";
+export { MAX_SUMMARY_FILES, formatMapSummary } from "./map-summary.js";
+export {
+  answerChoice,
+  answerGraded,
+  currentQuestion,
+  finishSession,
+  formatQuizResult,
+  isComplete,
+  pickQuizSource,
+  qualityFor,
+  reorderChoices,
+  startSession,
+} from "./quiz-session.js";
+export type { AnswerOutcome, QuizSession, QuizSource, QuizSummary } from "./quiz-session.js";
+export {
+  MAX_QUIZ_FILES,
+  MAX_REVIEW_PER_SESSION,
+  QuizProgressSchema,
+  ReviewCardSchema,
+  applyQuizResult,
+  applyReviewResult,
+  cardKey,
+  dueCards,
+  nextDueDate,
+  pickQuizFiles,
+  quizSeed,
+  readProgress,
+} from "./quiz-cards.js";
+export type { DueCard, QuizApply, QuizProgress, QuizRecord, ReviewCard, ReviewOutcome } from "./quiz-cards.js";

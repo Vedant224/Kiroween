@@ -44,7 +44,7 @@ export const MAX_MAP_FILES = 50;
 export interface RawChange { path: string; added: number; deleted: number; binary: boolean; untracked: boolean }
 export type ChangeKind = "modified" | "new" | "deleted";
 export interface ChangedFile extends RawChange { kind: ChangeKind; snapshot: SnapshotValue }
-export function isExcludedPath(path: string): boolean;          // PROJECT.md, .seance/..., CR, LF, U+FFFD
+export function isExcludedPath(path: string): boolean;          // PROJECT.md, .seance/..., .kiro/seance/..., node_modules/ segment, CR, LF, U+FFFD
 export function mergeChangeLists(tracked: NumstatEntry[], untracked: string[]): { changes: RawChange[]; omitted: number };
 export function selectNewChanges(files: ChangedFile[], last: Readonly<Record<string, SnapshotValue>> | undefined): ChangedFile[];
 export function buildSnapshot(files: ChangedFile[]): Record<string, SnapshotValue>;
@@ -114,7 +114,7 @@ Any `ok: false` (except `cat-file` and `rev-parse HEAD`, whose failure has a mea
 ## Change selection
 **`parseNumstatZ`**: split on `\0`; each record is `<added>\t<deleted>\t<path>`; `-\t-\t<path>` is binary (`added = deleted = 0`, `binary: true`); a record that does not match `/^(\d+|-)\t(\d+|-)\t(.+)$/s` (or mixes `-` and a number) is skipped. Never throws. **`parseNulPaths`**: split on `\0`, drop empty strings.
 
-**`mergeChangeLists`**: tracked entries plus untracked paths (`added 0, deleted 0, binary false, untracked true`); drop `isExcludedPath`; on a duplicate path keep the tracked entry; sort by UTF-16 code unit; keep the first 200, `omitted` = the rest. `isExcludedPath(p)`: `p === "PROJECT.md"`, `p === ".seance"` or `p.startsWith(".seance/")`, or `p` contains `\r`, `\n` or `\uFFFD`, **or (changed after review) `p.length > STATE_LIMITS.maxPathChars`** (500 UTF-16 code units, the limit the state schema checks). Inside `mergeChangeLists` the first group (name rules) is dropped silently, while a path that is excluded only for its length is dropped and added to `omitted` (once per distinct path, also when it is in both lists). So `changes.length + omitted` = number of distinct paths that are not excluded by the name rules.
+**`mergeChangeLists`**: tracked entries plus untracked paths (`added 0, deleted 0, binary false, untracked true`); drop `isExcludedPath`; on a duplicate path keep the tracked entry; sort by UTF-16 code unit; keep the first 200, `omitted` = the rest. `isExcludedPath(p)`: `p === "PROJECT.md"`, `p === ".seance"` or `p.startsWith(".seance/")`, **(changed after review)** `p.startsWith(".kiro/seance/")`, `p.startsWith("node_modules/")` or `p.includes("/node_modules/")`, or `p` contains `\r`, `\n` or `\uFFFD`, **or (changed after review) `p.length > STATE_LIMITS.maxPathChars`** (500 UTF-16 code units, the limit the state schema checks). Inside `mergeChangeLists` the first group (name rules) is dropped silently, while a path that is excluded only for its length is dropped and added to `omitted` (once per distinct path, also when it is in both lists). So `changes.length + omitted` = number of distinct paths that are not excluded by the name rules.
 
 **Snapshot value** (CLI, req 3.4): `lstat` of the path under the root: `ENOENT` -> `deleted`; not a regular file -> `other`; else `blob:` + hash-object line. **Kind**: `deleted` when the snapshot is `deleted`, else `new` when `untracked`, else `modified`.
 
