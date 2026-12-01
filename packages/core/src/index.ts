@@ -30,6 +30,8 @@ export {
   AiEnvelopeSchema,
   AiGradeSchema,
   AiQuestionSchema,
+  CODE_CONCEPTS,
+  DECISION_CONCEPT,
   EXTRA_CONCEPTS,
   QUIZ_CONCEPTS,
   QuizItemSchema,
@@ -38,7 +40,7 @@ export {
 export type { AiQuestion, QuizConcept, QuizItem } from "./ai-schemas.js";
 export { checkAiQuiz, checkGrade, extractJson, fillQuiz, keyTerms, keywordGrade, mapNames } from "./ai-check.js";
 export type { CheckFailure, Checked } from "./ai-check.js";
-export { buildGradeMessages, buildQuizMessages, selectExcerpts, summarizeMap } from "./ai-prompts.js";
+export { DECISION_PROMPT_RULES, buildGradeMessages, buildQuizMessages, selectExcerpts, summarizeMap } from "./ai-prompts.js";
 export type { ChatMessage, Excerpt } from "./ai-prompts.js";
 export {
   AUTO_END,
@@ -58,7 +60,7 @@ export { MANIFEST_PATH, contentHash, decideFileWrite, normaliseForHash, planInit
 export type { Existing, FileAction, InitPlan, PlanAction, PlannedWrite } from "./write-plan.js";
 export { DEPENDENCY_GUARD_SCRIPT, classifyShellCommand, guardMessage } from "./dependency-guard.js";
 export type { GuardVerdict } from "./dependency-guard.js";
-export { renderInitFiles } from "./init-templates.js";
+export { DECISIONS_TEMPLATE, renderInitFiles } from "./init-templates.js";
 export type { RenderedUnit } from "./init-templates.js";
 export { CHECKLIST, CHECKLIST_IDS, InitAnswersSchema, cleanAnswerText, evaluateChecklist } from "./init-checklist.js";
 export { detectProject } from "./init-detect.js";
@@ -147,3 +149,21 @@ export type { AssembledQuiz } from "./quiz-assembly.js";
 // Task 9 review: strict schemas for the last result and the consent flag the web app stores.
 export { ConsentSchema, LastResultSchema, STORED_LIMITS } from "./stored-schemas.js";
 export type { LastResult } from "./stored-schemas.js";
+// Task 13 (decision log): the DECISIONS.md format, parser, state compare and the sync check. The template is exported with the init templates above.
+export {
+  DECISIONS_PATH,
+  DECISION_FIELDS,
+  DECISION_LABELS,
+  DECISION_LIMITS,
+  DecisionLogStateSchema,
+  compareDecisionLog,
+  decisionCheck,
+  decisionKey,
+  decisionLogState,
+  decisionPromptText,
+  hasChoice,
+  latestDecision,
+  parseDecisionLog,
+  renderDecisionEntry,
+} from "./decision-log.js";
+export type { DecisionCompare, DecisionEntry, DecisionField, DecisionLog, DecisionLogState, DecisionRead } from "./decision-log.js";

@@ -65,3 +65,77 @@ Run `npm run test:core` after every core step and `npm run test:cli` after every
   - [x] 13.5 P6 draws questions from the stored questions of the state's cards, so the existing-card branches run in the property.
   - [x] 13.6 Nits: `await program.parseAsync(...)` on its own line, final newline in `core/src/index.ts`, dead `Stop` class removed from `review.ts`, `writeChecked` refuses a state over `STATE_LIMITS.maxBytes` (`STATE_TOO_LARGE`, Q13), `toPlainText` strips U+200E, U+200F, U+061C, comment about `saveWithRetry` calling the callback twice.
   - [x] 13.7 `npm test` and `npm run typecheck` pass.
+
+## Task 13: decision log (added Dec 1: decision log)
+
+The one task list for the whole feature. Requirements: seance-init 11.1-11.10 (`init:`), seance-sync 9.1-9.7 (`sync:`), seance-quiz 11.1-11.7 (`quiz:`), ai-chain 3.8, 3.9, 4.5, 6.5, 6.6 (`ai:`), hosted-api 5.5, 9.10 (`api:`). Designs: "Decision log" (seance-init), "Decision log check" (seance-sync), "Decision question" (ai-chain, seance-quiz), "Decision field" (hosted-api). Defaults taken while Vedant was away are the open questions marked "(Dec 1, default taken, Vedant away)". No new npm dependency. Run `npm run test:core` after core steps, `npm run test:ai` after ai steps, `npm run test:web` after web steps, `npm run test:cli` after cli steps; each must pass before the next step. Budget: stop and report past about 150 credits or 2 hours.
+
+- [x] 13.1 Concepts (`core/ai-schemas.ts`, `core/ai-prompts.ts`)
+  - Add `CODE_CONCEPTS`, `DECISION_CONCEPT`; `QUIZ_CONCEPTS = [...CODE_CONCEPTS, "decision"]`; the quiz system prompt lists `CODE_CONCEPTS`. Add `decision` to any exhaustive concept map in cli or web that `npm run typecheck` reports.
+  - Tests: the existing quiz-messages snapshot is unchanged; `QuizItemSchema` accepts concept `decision`; the `STRUCTURAL_CONCEPTS` type test still passes.
+  - _Requirements: ai: 6.5, 6.6_
+
+- [x] 13.2 Decision log parser (`core/decision-log.ts`)
+  - `DECISIONS_PATH`, `DECISION_LIMITS`, `DECISION_FIELDS`, `DECISION_LABELS`, `DecisionEntry`, `DecisionLog`, `parseDecisionLog`, `latestDecision`, `hasChoice`, `renderDecisionEntry`, `decisionPromptText`, `decisionKey`, `DecisionLogStateSchema`, `decisionLogState`, `compareDecisionLog` (seance-init design "Decision log").
+  - Tests (`decision-log.test.ts`): E-DL1-E-DL4; properties DL1-DL6.
+  - _Requirements: init: 11.4-11.9; sync: 9.2, 9.3_
+
+- [x] 13.3 Sync helper (`core/decision-log.ts`)
+  - `decisionCheck(read, stored)` (seance-sync design table).
+  - Tests: the five table rows as examples; property DS1.
+  - _Requirements: sync: 9.1-9.5_
+
+- [x] 13.4 Init template and plan (`core/init-templates.ts`, `core/write-plan.ts`)
+  - `DECISIONS_TEMPLATE`; the steering bullet in `seance-project.md` (and so the AGENTS.md block); `DECISIONS.md` as a `create-only` unit without `autoBody`, always rendered; `planInit` create-only branch for it; summary tip text.
+  - Tests: DL4 template example; property DL7; P3 line limits still pass; update `renderInitFiles` examples/snapshots that list the files.
+  - _Requirements: init: 11.1-11.3_
+
+- [x] 13.5 Core exports
+  - Export every new name from `packages/core/src/index.ts` (group with a Task 13 header comment). Run `npm run typecheck`.
+  - _Requirements: init: 11.10_
+
+- [x] 13.6 AI checks and prompt (`core/ai-check.ts`, `core/ai-prompts.ts`)
+  - `checkAiQuiz` `decision` option with `isGroundedDecision` and `supported`; `buildQuizMessages(map, files, decision?)` with `DECISION_PROMPT_RULES` and the fenced `## Latest decision (DECISIONS.md)` part (ai-chain design "Decision question").
+  - Tests: E-DQ1; properties DQ1, DQ2, DQ3.
+  - _Requirements: ai: 3.8, 3.9, 6.5_
+
+- [x] 13.7 `generateQuiz` (`packages/ai/src/quiz.ts`)
+  - `QuizInput.decision`, passed on only when `hasChoice`.
+  - Tests: property DQ4; a fake client receiving the decision part; an entry without Why sends none.
+  - _Requirements: ai: 4.5_
+
+- [x] 13.8 Request schema and client helpers (`core/api-schemas.ts`, `core/api-client.ts`)
+  - `QuizRequestSchema.decision` (1-4 096 chars); `fitQuizFiles` option `decision` counted in the body size.
+  - Tests: schema accepts 4 096 and rejects 4 097 chars and an empty string; `fitQuizFiles` with a 4 KB decision keeps fewer files.
+  - _Requirements: api: 5.5, 9.10_
+
+- [x] 13.9 Hosted handler (`apps/web/netlify/lib/handlers.ts`) and web check
+  - `handleQuiz` parses `decision` and passes the entry to `generateQuiz` when `hasChoice`.
+  - Tests: H13-H16; the request built by `apps/web/src/lib/api.ts` has no `decision` key. Run `npm run test:web`.
+  - _Requirements: api: 5.5, 9.10_
+
+- [x] 13.10 `seance init` writes DECISIONS.md (`cli/src/commands/init.ts`, `init-fs.ts` only if needed)
+  - Tests (`init.test.ts`): a fresh `init --yes` creates `DECISIONS.md` equal to `DECISIONS_TEMPLATE` and the steering/AGENTS.md bullet; a second run reports it `unchanged`; a user-edited `DECISIONS.md` stays byte-identical; a Latin-1 one is `skipped (not Seance's)`; `--targets agents-md` still creates it; `--dry-run` lists it and writes nothing.
+  - _Requirements: init: 11.1-11.3_
+
+- [x] 13.11 `seance sync` check (`cli/src/commands/sync.ts`)
+  - Read `DECISIONS.md`, `decisionCheck`, `decisionLog` in the state, the line last (seance-sync design "Decision log check").
+  - Tests (`sync.test.ts`, real git): I13, I14, I15; the existing I1-I12 still pass unchanged.
+  - _Requirements: sync: 9.1-9.7_
+
+- [x] 13.12 `seance quiz` decision question (`cli/src/quiz-io.ts`, `cli/src/quiz-backend.ts`, `cli/src/commands/quiz.ts`)
+  - `readDecision`; `QuizInput.decision` in the local-ai and hosted backends; notice and hosted consent text; hosted body and `parseQuizResponse` with `DECISIONS.md` allowed.
+  - Tests: Q14-Q18 (seance-quiz design "Decision question"); `quiz-backend.test.ts`: structural backend ignores `decision`.
+  - _Requirements: quiz: 11.1-11.7; api: 9.10_
+
+- [x] 13.13 Seance's own DECISIONS.md
+  - Create `DECISIONS.md` at the repo root from `DECISIONS_TEMPLATE` and backfill one entry per Task 1-9 (in order, dates from the `PROJECT.md` task table), taken from `docs/KIRO_USAGE.md` and the `PROJECT.md` key decisions; write `none` where the source says nothing; invent nothing.
+  - Add to the "After each task" line of `.kiro/steering/structure.md`: also add an entry to `DECISIONS.md`.
+  - Test (`packages/cli/src/repo-decisions.test.ts`): the repo's `DECISIONS.md` parses with `total >= 9`, tasks `1`-`9` in order, every entry has all six fields and `hasChoice`.
+  - _Requirements: init: 11.4 (format); brief "Decision log"_
+
+- [ ] 13.14 Docs, checks and commit
+  - [ ] Update `PROJECT.md` (Task 13 row and status, feature rows for init/sync/quiz, key decision: decision log format, latest by position, `decisionLog` state key, AI-only decision question), `docs/KIRO_USAGE.md`, and add the Task 13 entry to `DECISIONS.md`.
+  - [x] `npm test` and `npm run typecheck` pass (Dec 1, after review fixes: 72 files, 1,412 tests).
+  - [ ] Stage files by name, commit as `Task 13: decision log`, `git push origin main`.
+  - _Requirements: all of Task 13_

@@ -1,0 +1,91 @@
+# DECISIONS.md
+Decision log. After every task the AI agent adds one entry at the end of this file. Seance reads it: `seance sync` warns when a task added none, and `seance quiz` can ask about the latest one.
+Format of an entry: a heading `## YYYY-MM-DD Task <id>: <title>`, then these six bullets in this order (write `none` when there is nothing to say): `- Built:` what was built and how; `- Stuck:` where it got stuck; `- Options:` the options considered; `- Chose:` what was chosen; `- Why:` why; `- Open questions:` questions for the user.
+<!--
+## YYYY-MM-DD Task <id>: <short title>
+- Built: <what was built and how>
+- Stuck: <where it got stuck, or none>
+- Options: <option A; option B>
+- Chose: <the option taken>
+- Why: <the reason>
+- Open questions: <questions for the user, or none>
+-->
+
+## 2026-11-26 Task 1: Repo foundation and Kiro setup
+- Built: npm workspaces repo with steering docs (44 always-on lines), architect, builder and reviewer agents, three hooks (test-core-on-save, log-usage, commit-after-task) and pinned dependencies.
+- Stuck: npm 12.2.3 crashed on install (arborist `edgesOut`). The latest vitest, fast-check and @types/node were 1 to 4 days old, and 4 transitive packages were under 7 days old.
+- Options: Newest versions vs older pinned versions; for the transitive packages, accept them vs pin older ones with `overrides`.
+- Chose: Older pinned versions, `overrides` in package.json for the 4 transitive packages, and `npx -y npm@11.21.3 install`.
+- Why: The security rule avoids versions published in the last 7 days, and the installed npm crashes.
+- Open questions: none
+
+## 2026-11-26 Task 2: Review engine (SM-2, gate, scoring)
+- Built: `sm2.ts`, `gate.ts` and `scoring.ts` in packages/core with 56 tests (examples plus 18 fast-check properties).
+- Stuck: Property P8 (all correct gives score 1) is false for an empty quiz. The reviewer found that the spec's own ease example used q=4, which cannot fail, and that a card with interval 0 stayed due forever.
+- Options: For an empty quiz with stray answers: throw, or return the empty result first.
+- Chose: Return the empty result first (design step 1); round the quiz score to 4 decimals.
+- Why: It follows the design, and rounding makes E3 and a 0.7 pass mark compare exactly with `toBe`.
+- Open questions: none
+
+## 2026-11-26 Task 3: Structure map and structural questions
+- Built: `structure-map.ts` (Babel AST to a sorted, deterministic map) and `structural-questions.ts` (six templates, FNV-1a hashing; seed picks the questions, attempt only reshuffles choices).
+- Stuck: Review measured the generator as quadratic (22 s for 4,000 functions). Babel's parser overflows at about 500 nesting levels. Some wrong answers were really correct (a `caller` case).
+- Options: `@babel/parser` 8.1.2 (needs Node >= 22.18, we have 22.17.1) vs 7.29.14; recursion vs an explicit stack for the call walk.
+- Chose: `@babel/parser` 7.29.14 and an explicit stack with `VISITOR_KEYS`, so `@babel/traverse` is not needed.
+- Why: The newer parser needs a newer Node, and our own code then does not overflow on deep nesting.
+- Open questions: none
+
+## 2026-11-29 Task 4: AI provider chain
+- Built: Pure parts in core (`ai-schemas.ts`, `ai-check.ts`, `ai-prompts.ts`) and the network parts in packages/ai (`providers.ts`, `chain.ts`, `quiz.ts`, `grade.ts`).
+- Stuck: First live test: 8 s per provider was too short, and an NVIDIA reasoning model spent its whole 2,000-token budget thinking. Review found a regex that froze for 3.3 s and an evidence-rule bypass.
+- Options: Plain `fetch`, the `openai` SDK, the Vercel AI SDK or LangChain.
+- Chose: `openai` 7.62.0 with our own chain code; 15 s per provider, 30 s total, max_tokens 6,000 (quiz) and 1,500 (grade), order Gemini, NVIDIA, OpenRouter.
+- Why: `openai` has no dependencies of its own and has npm provenance. LangChain would add more packages, and the fallback chain has to be our own testable code. The limits come from the live test.
+- Open questions: none
+
+## 2026-11-29 Task 5: seance init
+- Built: Core: markers, write plan with manifest hashes, checklist, project detection, templates and the dependency guard. CLI package with commander 15.1.0 and @inquirer/prompts 8.7.5; `init` writes 11 files.
+- Stuck: The dependency guard took four review rounds (about 400 credits, 3 hours). Reviews also found non-UTF-8 files rewritten with U+FFFD and a write through a symlinked `.kiro`.
+- Options: Read a shell command as one shell, or as both bash and PowerShell; take the description from package.json under `--yes`, or not.
+- Chose: The guard reads every command twice and blocks when either reading blocks; `--yes` leaves the description undecided unless `--description` is given.
+- Why: Bash and PowerShell disagree on `\` and backtick. A package.json description is someone else's sentence and goes into always-on steering.
+- Open questions: none
+
+## 2026-11-29 Task 6: seance sync
+- Built: `seance sync`: asks git what changed, updates the auto section of PROJECT.md (latest-change table and 10 changelog lines) and saves a pending structural quiz in `.seance/state.json`.
+- Stuck: Review found a blocker: a planted `git.exe` in the repo root runs on Windows. The first sync on a clean tree recorded no baseline, and paths over 500 characters broke later syncs.
+- Options: AI in sync or none; changes as committed only, working tree against the last synced commit, or working tree against HEAD.
+- Chose: No AI in sync; working tree against the last synced commit minus files whose hash is unchanged.
+- Why: The AI quiz is made at `seance quiz` time on the same files, so the hook stays a few seconds, offline and free. The chosen base works in both hook orders and without commits.
+- Open questions: none
+
+## 2026-11-30 Task 7: seance quiz and seance review
+- Built: `seance quiz` (map summary first, then 5 questions, gate, SM-2 cards for misses) and `seance review` (due cards with the stored question and reshuffled choices).
+- Stuck: Review: an answer could reach the AI without the notice, `seance sync` put Seance's own guard script into the quiz, and the path-escape test could not fail.
+- Options: Which questions become cards (only misses, or the user rates each miss); how the strict gate retakes; what review asks.
+- Chose: Only missed questions become cards; a strict fail exits 1 and the retake is another run; review repeats the stored question.
+- Why: A rating prompt adds one more question per miss and beginners tend to rate themselves too high.
+- Open questions: none
+
+## 2026-11-30 Task 8: Hosted backend (Netlify Functions)
+- Built: `POST /api/structure`, `/api/quiz` and `/api/grade` as Netlify Functions with capped zod schemas, a 100 KB streamed body cap and two rate-limit layers; the CLI uses it when `SEANCE_API_URL` is set.
+- Stuck: Review found a mojibake byte-count test that could not fail, the CLI trimming files before the consent question, and a hosted reply with more than 5 questions accepted.
+- Options: Ask before sending code or not; Netlify's own per-IP rule, an in-memory counter or both; hosted AI limits.
+- Chose: Ask once per run before sending code; both rate-limit layers; 10 s per provider and 20 s per chain. No new package: a local context type and `netlify-cli` 27.20.1 through npx.
+- Why: Code leaves the machine, so the user decides. The limits keep a request inside the Netlify function limit with room to spare.
+- Open questions: The manual `netlify dev` check is still pending (user).
+
+## 2026-11-30 Task 9: Web app
+- Built: React app in `apps/web/src/`: Summon, Structure map, Quiz, Results, Review (SM-2 in localStorage) and Project screens, with zod-checked requests, replies and stored data.
+- Stuck: Review found localStorage validated by hand instead of zod, a bundle guard a Babel upgrade could disable, and choices that lost keyboard focus.
+- Options: Ask before every Summon of pasted code or not; build the map in the browser or on the server; retake with reshuffled or new questions.
+- Chose: Ask before every Summon of pasted code; build the map on the server (`/api/structure`); retake reshuffles the same questions.
+- Why: The browser bundle stays free of Babel (about 395 KB, 124 KB gzip), and a retake needs no AI call.
+- Open questions: The browser check with `netlify dev` is still pending (user).
+## 2026-12-01 Task 13: Decision log
+- Built: Steering rule and `DECISIONS.md` template from `seance init`, a parser in `core/decision-log.ts`, a `sync` warning when no new entry was added, and one AI quiz question about the latest entry (local chain and hosted `decision` field). Specs first in five specs, then code, one review round.
+- Stuck: A decision question listed after 3 code MCQs was dropped by the MCQ cap; the reviewer found it.
+- Options: Rule in a new steering file or in the existing `seance-project.md`; decision question with or without AI; count it inside the 3-MCQ cap or give it a reserved slot.
+- Chose: Existing steering file, AI-only question, reserved slot that replaces one code MCQ.
+- Why: Fewer generated files, the structural fallback stays exactly as before, and the model's ordering no longer decides whether the question survives.
+- Open questions: All 11 defaults were taken while Vedant was away; see "Decisions to review" in TEST_PLAN.md.

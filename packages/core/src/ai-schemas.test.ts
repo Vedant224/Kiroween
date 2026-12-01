@@ -5,6 +5,8 @@ import {
   AiEnvelopeSchema,
   AiGradeSchema,
   AiQuestionSchema,
+  CODE_CONCEPTS,
+  DECISION_CONCEPT,
   EXTRA_CONCEPTS,
   QUIZ_CONCEPTS,
   QuizItemSchema,
@@ -33,9 +35,18 @@ const validExplain = {
 };
 
 describe("concept lists", () => {
-  it("QUIZ_CONCEPTS holds the 6 structural tags plus the 4 extra ones", () => {
-    expect(QUIZ_CONCEPTS).toHaveLength(10);
-    expect(QUIZ_CONCEPTS).toEqual([...STRUCTURAL_CONCEPTS, ...EXTRA_CONCEPTS]);
+  it("CODE_CONCEPTS holds the 6 structural tags plus the 4 extra ones", () => {
+    expect(CODE_CONCEPTS).toHaveLength(10);
+    expect(CODE_CONCEPTS).toEqual([...STRUCTURAL_CONCEPTS, ...EXTRA_CONCEPTS]);
+  });
+  it("QUIZ_CONCEPTS is the code concepts plus decision, and structural questions never use decision", () => {
+    expect(QUIZ_CONCEPTS).toEqual([...CODE_CONCEPTS, "decision"]);
+    expect(DECISION_CONCEPT).toBe("decision");
+    expect(STRUCTURAL_CONCEPTS).not.toContain("decision");
+  });
+  it("QuizItemSchema accepts a question with concept decision", () => {
+    const item = { id: "ai:mcq:0", kind: "mcq", concept: "decision", prompt: "Why was the hash manifest chosen?", source: { path: "DECISIONS.md", line: 3 }, origin: "ai", choices: ["a reason", "another reason"], answerIndex: 0 };
+    expect(QuizItemSchema.safeParse(item).success).toBe(true);
   });
 
   // Type-only checks: `npm run typecheck` fails if a StructuralConcept is ever missing here.

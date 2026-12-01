@@ -6,6 +6,8 @@ import { join, resolve } from "node:path";
 import {
   AUTO_END,
   AUTO_START,
+  DECISIONS_PATH,
+  DECISION_LIMITS,
   MAP_LIMITS,
   QuizItemSchema,
   STATE_LIMITS,
@@ -14,6 +16,7 @@ import {
   buildSnapshot,
   buildStructureMap,
   changeFingerprint,
+  decisionCheck,
   emptyState,
   findBlock,
   generateStructuralQuestions,
@@ -28,7 +31,7 @@ import {
   selectNewChanges,
   serializeState,
 } from "@seance/core";
-import type { ChangedFile, NumstatEntry, PendingQuiz, QuizItem, RawChange, SeanceState, SourceFile, StructureMap, SyncSummary } from "@seance/core";
+import type { ChangedFile, DecisionLogState, DecisionRead, NumstatEntry, PendingQuiz, QuizItem, RawChange, SeanceState, SourceFile, StructureMap, SyncSummary } from "@seance/core";
 import { createGitRunner, type GitResult, type GitRunner } from "../git.js";
 import { REAL_WRITE_OPS, checkParents, errorCode, readExisting, resolveRoot, writeAtomic, type ReadResult, type WriteOps } from "../init-fs.js";
 export interface SyncOptions {
@@ -107,6 +110,12 @@ async function readState(root: string): Promise<StateRead> {
   } catch {
     return unusable;
   }
+}
+/** Reads DECISIONS.md for the decision check: missing, not a regular UTF-8 file under 256 KB (`other`), or its text. */
+async function readDecisionFile(root: string): Promise<DecisionRead> {
+  const found = await readExisting(root, DECISIONS_PATH, DECISION_LIMITS.maxFileBytes);
+  if (found === undefined) return { type: "missing" };
+  return found.type === "file" ? { type: "file", text: found.content } : { type: "other" };
 }
 /** The git hash of HEAD, or null when the repo has no commit. Stops the sync when git itself fails. */
 async function readHead(deps: SyncDeps, git: GitRunner): Promise<string | null> {
@@ -245,13 +254,18 @@ async function syncFlow(options: SyncOptions, deps: SyncDeps): Promise<number> {
   const fresh = selectNewChanges(all, last?.files);
   if (fresh.length === 0) {
     // First sync and nothing to report: record the current commit as the base, so a later commit is compared with it.
-    if (last === undefined && usable && options.dryRun !== true) return recordBaseline(deps, root, { state, text: stateText, usable }, head);
+    if (last === undefined && usable && options.dryRun !== true) {
+      const baselineDecisions = decisionCheck(await readDecisionFile(root), state.decisionLog);
+      return recordBaseline(deps, root, { state, text: stateText, usable }, head, baselineDecisions.next);
+    }
     say(deps, "no new changes since the last sync");
     return 0;
   }
   // 6. The map and the questions.
   const fingerprint = changeFingerprint(fresh);
   const quiz = await buildQuiz(root, fresh, fingerprint, deps.buildMap ?? buildStructureMap);
+  // The decision check (Task 13): only with new changes and a usable state. The line is printed last.
+  const decisions = usable ? decisionCheck(await readDecisionFile(root), state.decisionLog) : undefined;
   // 7. The auto section.
   const now = deps.now();
   const at = now.toISOString();
@@ -274,6 +288,7 @@ async function syncFlow(options: SyncOptions, deps: SyncDeps): Promise<number> {
   const body = renderAutoBody(summary, previous);
   if (options.dryRun === true) {
     deps.out(body.trimEnd());
+    if (decisions?.line !== undefined) say(deps, decisions.line);
     say(deps, `dry run, ${quiz.questions.length} quiz questions, nothing written`);
     return 0;
   }
@@ -293,11 +308,12 @@ async function syncFlow(options: SyncOptions, deps: SyncDeps): Promise<number> {
   try {
     await updateProject(deps, root, project, body, ops);
     writing = STATE_PATH;
-    await saveState(deps, root, ops, { read: { state, text: stateText, usable }, all, head, quiz, uncommitted, at, fingerprint });
+    await saveState(deps, root, ops, { read: { state, text: stateText, usable }, all, head, quiz, uncommitted, at, fingerprint, decisionLog: decisions?.next });
   } catch (error) {
     say(deps, `could not write ${writing}: ${errorCode(error)}`);
     return 1;
   }
+  if (decisions?.line !== undefined) say(deps, decisions.line);
   return 0;
 }
 /** Writes the merged PROJECT.md, or prints why it was left alone. */
@@ -320,6 +336,7 @@ interface SaveInput {
   uncommitted: boolean;
   at: string;
   fingerprint: string;
+  decisionLog?: DecisionLogState; // the new decision log record; undefined keeps the stored one (Task 13)
 }
 /** Checks the new state against the schema and writes it; returns false when the file changed since it was read. */
 async function writeState(root: string, read: StateRead, next: SeanceState, ops: WriteOps): Promise<boolean> {
@@ -327,8 +344,9 @@ async function writeState(root: string, read: StateRead, next: SeanceState, ops:
   return (await writeAtomic(root, STATE_PATH, serializeState(next), read.text, ops)) === "written";
 }
 /** Writes only `.seance/state.json`, with `lastSync` set to the current commit and no files (req 3.6). */
-async function recordBaseline(deps: SyncDeps, root: string, read: StateRead, head: string | null): Promise<number> {
+async function recordBaseline(deps: SyncDeps, root: string, read: StateRead, head: string | null, decisionLog?: DecisionLogState): Promise<number> {
   const next: SeanceState = { ...read.state, lastSync: { at: deps.now().toISOString(), commit: head, files: {} } };
+  if (decisionLog !== undefined) next.decisionLog = decisionLog;
   try {
     const written = await writeState(root, read, next, { ...REAL_WRITE_OPS, ...deps.fs });
     say(deps, written ? "no changes yet; baseline recorded for the next sync" : `${STATE_PATH} skipped (changed during sync)`);
@@ -347,6 +365,7 @@ async function saveState(deps: SyncDeps, root: string, ops: WriteOps, input: Sav
     return;
   }
   const next: SeanceState = { ...read.state, lastSync: { at: input.at, commit: input.head, files: buildSnapshot(input.all) } };
+  if (input.decisionLog !== undefined) next.decisionLog = input.decisionLog;
   if (quiz.questions.length > 0) {
     const pending: PendingQuiz = {
       id: `sync-${input.fingerprint.slice(8)}`,

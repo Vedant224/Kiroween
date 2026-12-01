@@ -143,6 +143,8 @@ export function planInit(units: RenderedUnit[], existing: ReadonlyMap<string, Ex
         writes.push({ path: unit.path, action: "create", content: unit.content });
       } else if (found.type === "other") {
         writes.push({ path: unit.path, action: "skip-foreign" });
+      } else if (unit.path === "DECISIONS.md") {
+        writes.push({ path: unit.path, action: "unchanged" }); // agents edit it after every task, so init never writes it again
       } else {
         const section = findBlock(found.content, AUTO_START, AUTO_END);
         if (section.state === "missing") {

@@ -26,19 +26,19 @@ export function parseApiUrl(text: string | undefined): URL | undefined {
 }
 
 /**
- * Keeps the longest prefix of `files` whose request body (`{ files, seed, attempt }` as JSON) is at most `maxBytes` UTF-8 bytes.
+ * Keeps the longest prefix of `files` whose request body (`{ files, seed, attempt, decision? }` as JSON) is at most `maxBytes` UTF-8 bytes.
  * `dropped` is how many files were left out.
  */
 export function fitQuizFiles(
   files: readonly SourceFile[],
-  extra: { seed: number; attempt: number },
+  extra: { seed: number; attempt: number; decision?: string },
   maxBytes: number = API_LIMITS.maxBodyBytes,
 ): { files: SourceFile[]; dropped: number } {
   const encoder = new TextEncoder();
   const kept: SourceFile[] = [];
   for (const file of files) {
     const candidate = [...kept, file];
-    const size = encoder.encode(JSON.stringify({ files: candidate, seed: extra.seed, attempt: extra.attempt })).length;
+    const size = encoder.encode(JSON.stringify({ files: candidate, seed: extra.seed, attempt: extra.attempt, ...(extra.decision === undefined ? {} : { decision: extra.decision }) })).length;
     if (size > maxBytes) break;
     kept.push(file);
   }

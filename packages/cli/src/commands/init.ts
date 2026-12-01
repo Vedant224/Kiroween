@@ -340,7 +340,7 @@ function printWrites(deps: InitDeps, writes: PlannedWrite[], labels: ReadonlyMap
 /** The "Tips:" block of the summary. */
 function printTips(deps: InitDeps, targets: readonly Target[], writes: PlannedWrite[], undecidedIds: string[], descriptionSkipped: boolean): void {
   deps.out("Tips:");
-  deps.out("  Commit `.kiro/`, `AGENTS.md`, `PROJECT.md`, `.seance/config.json` and `.seance/manifest.json`. Do not commit `.seance/state.json`.");
+  deps.out("  Commit `.kiro/`, `AGENTS.md`, `PROJECT.md`, `DECISIONS.md`, `.seance/config.json` and `.seance/manifest.json`. Do not commit `.seance/state.json`.");
   if (targets.includes("kiro")) {
     deps.out("  The sync hook calls `seance sync`; install Seance in this project so `npx --no-install seance` finds it.");
   }

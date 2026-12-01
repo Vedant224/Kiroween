@@ -1,7 +1,21 @@
 // File access of `seance quiz` and `seance review`: read `.seance/state.json` and the gate settings from `.seance/config.json`,
 // and save the new state with one merge retry when the file changed meanwhile. Reads and writes go through init-fs.ts.
-import { DEFAULT_PASS_MARK, STATE_LIMITS, STATE_PATH, SeanceConfigSchema, SeanceStateSchema, emptyState, firstIssuePath, serializeState } from "@seance/core";
-import type { GateMode, SeanceState } from "@seance/core";
+import {
+  DECISIONS_PATH,
+  DECISION_LIMITS,
+  DEFAULT_PASS_MARK,
+  STATE_LIMITS,
+  STATE_PATH,
+  SeanceConfigSchema,
+  SeanceStateSchema,
+  emptyState,
+  firstIssuePath,
+  hasChoice,
+  latestDecision,
+  parseDecisionLog,
+  serializeState,
+} from "@seance/core";
+import type { DecisionEntry, GateMode, SeanceState } from "@seance/core";
 import { REAL_WRITE_OPS, readExisting, writeAtomic, type WriteOps } from "./init-fs.js";
 
 const CONFIG_PATH = ".seance/config.json";
@@ -22,6 +36,20 @@ export async function readState(root: string): Promise<StateRead> {
   }
 }
 
+/**
+ * The latest DECISIONS.md entry, only when it has Chose and Why. Missing, not a regular UTF-8 file, over 256 KB or without a
+ * usable entry gives undefined. Never throws (Task 13, req 11.1 and 11.2).
+ */
+export async function readDecision(root: string): Promise<DecisionEntry | undefined> {
+  try {
+    const found = await readExisting(root, DECISIONS_PATH, DECISION_LIMITS.maxFileBytes);
+    if (found?.type !== "file") return undefined;
+    const entry = latestDecision(parseDecisionLog(found.content));
+    return entry !== undefined && hasChoice(entry) ? entry : undefined;
+  } catch {
+    return undefined;
+  }
+}
 /** The gate from the config file. Missing: soft 0.7 silently. Invalid: soft 0.7 and a warning line. */
 export async function readGate(root: string): Promise<{ mode: GateMode; passMark: number; warning?: string }> {
   const fallback = { mode: "soft" as const, passMark: DEFAULT_PASS_MARK };

@@ -266,3 +266,20 @@ Each test makes a folder with `fs.mkdtemp` under `os.tmpdir()` and runs git thro
 
 ## Error handling
 Core functions never throw on data; only `mergeAutoSections` throws `RangeError` when the body contains a marker (a programming error, `renderAutoBody` never does). `runSync` returns 0 for every skip, 1 only for 1.3 and write failures; `index.ts` already maps an unexpected throw to exit 1. No stack traces in normal output.
+
+## Decision log check (added Dec 1: decision log; req 9.x)
+
+**State key.** Top level of `.seance/state.json`: `"decisionLog": { "count": 3, "latestKey": "fnv1a32:1a2b3c4d" }`. `SeanceStateSchema` is not changed (the top level is loose); `runSync` reads it with `DecisionLogStateSchema.safeParse(state.decisionLog)`, so a bad value is `undefined` (baseline) and is replaced on the next write.
+
+**Flow.** New pure helper in `core/decision-log.ts`: `decisionCheck(read, stored)` with `read` = `{ type: "missing" } | { type: "other" } | { type: "file"; text: string }` and `stored` = the raw `state.decisionLog`, returning `{ line?: string; next?: DecisionLogState }` (`next` undefined = keep the stored value):
+| read | stored (after safeParse) | compare | line | next |
+|---|---|---|---|---|
+| missing | any | - | `DECISIONS.md not found; run seance init to create it` | `{ count: 0, latestKey: null }` |
+| other | any | - | `DECISIONS.md skipped (not a regular UTF-8 file under 256 KB)` | keep |
+| file | undefined / invalid | baseline | none | `decisionLogState(log)` |
+| file | valid | new-entry | none | `decisionLogState(log)` |
+| file | valid | no-new-entry | `no new entry in DECISIONS.md since the last sync; the agent should add one after each task` | `decisionLogState(log)` |
+
+`runSync` changes: step 6 baseline branch: when the state is usable, read `DECISIONS.md`, call `decisionCheck`, put `next` (if any) into the baseline state, print no decision line. After step 7 (only with new changes and a usable state): read `DECISIONS.md` (`readExisting`, 262 144 bytes; `type: "other"` covers non-UTF-8, too large, symlink, unsafe parent), call `decisionCheck`, keep the line for the end; step 10 `--dry-run` prints it before the `dry run` line; step 12 sets `decisionLog = next` when defined; step 13 prints it as the last line. Output table rows: `no new entry in DECISIONS.md ...`, `DECISIONS.md not found; ...`, `DECISIONS.md skipped (...)`, all exit 0 and only with `seance sync: ` in front.
+
+**Properties and tests.** DS1 (fast-check): `decisionCheck` never throws for any `read` text and any `stored` JSON value (`fc.jsonValue()`); `next`, when set, passes `DecisionLogStateSchema`; feeding `next` back with the same text gives the `no-new-entry` line (with a file). DL5 in seance-init design covers `compareDecisionLog`. Examples: the five table rows. Integration tests (`sync.test.ts`, real git): **I13** sync with a change and a `DECISIONS.md` with 1 entry (no stored record) prints no decision line and stores `count 1`; another change without a new entry prints the warning and exit 0, `PROJECT.md` updated as usual; a third change with an appended entry prints no warning. **I14** no `DECISIONS.md`: the hint line, exit 0, `decisionLog.count 0`; a Latin-1 `DECISIONS.md`: the skipped line, stored record unchanged. **I15** baseline sync on a clean tree records `decisionLog` and prints only the baseline line; `--dry-run` prints the warning and writes nothing.

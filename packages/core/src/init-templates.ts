@@ -11,9 +11,29 @@ export type RenderedUnit =
   | { kind: "file"; path: string; template: string; content: string } // tracked in the manifest (req 5)
   | { kind: "block"; path: "AGENTS.md"; template: "agents-rules"; body: string; newFile: string } // newFile = AGENTS.md when it is missing
   | { kind: "create-only"; path: "PROJECT.md"; content: string; autoBody: string } // autoBody = what is appended with the markers
+  | { kind: "create-only"; path: "DECISIONS.md"; content: string } // created when missing, never written again
   | { kind: "data"; path: ".seance/config.json"; content: string };
 
 const NOT_DECIDED = "not decided yet";
+// The rule that tells an agent to keep the decision log (Task 13). It sits right after the PROJECT.md rule.
+const DECISIONS_RULE =
+  "- After every task, add an entry at the end of DECISIONS.md in the format shown at the top of that file: the task, what you built and how, where you got stuck, the options you considered, what you chose and why, and open questions for the user.";
+/** The DECISIONS.md `seance init` creates: a heading, the entry format and one example in a comment. It has no entry and no answer text. */
+export const DECISIONS_TEMPLATE = [
+  "# DECISIONS.md",
+  "Decision log. After every task the AI agent adds one entry at the end of this file. Seance reads it: `seance sync` warns when a task added none, and `seance quiz` can ask about the latest one.",
+  "Format of an entry: a heading `## YYYY-MM-DD Task <id>: <title>`, then these six bullets in this order (write `none` when there is nothing to say): `- Built:` what was built and how; `- Stuck:` where it got stuck; `- Options:` the options considered; `- Chose:` what was chosen; `- Why:` why; `- Open questions:` questions for the user.",
+  "<!--",
+  "## YYYY-MM-DD Task <id>: <short title>",
+  "- Built: <what was built and how>",
+  "- Stuck: <where it got stuck, or none>",
+  "- Options: <option A; option B>",
+  "- Chose: <the option taken>",
+  "- Why: <the reason>",
+  "- Open questions: <questions for the user, or none>",
+  "-->",
+  "",
+].join("\n");
 
 // Words for the "Not decided yet: ..." line.
 const LABELS: Record<ChecklistId, string> = {
@@ -85,6 +105,7 @@ function projectSection(answers: InitAnswers): Section {
   const conventions = answered(answers, "conventions");
   if (conventions !== undefined) lines.push(`- Extra rules: ${conventions}`);
   lines.push("- Read PROJECT.md first instead of scanning the repo, and update it after each task.");
+  lines.push(DECISIONS_RULE);
   const undecided = evaluateChecklist(answers).undecided.map((id) => LABELS[id]);
   if (undecided.length > 0) {
     lines.push(`- Not decided yet: ${undecided.join(", ")}. Ask the user before work that depends on these.`);
@@ -258,6 +279,7 @@ export function renderInitFiles(answers: InitAnswers, settings: InitSettings, co
 
   const autoBody = "_Filled by `seance sync` after each Kiro task._\n";
   units.push({ kind: "create-only", path: "PROJECT.md", content: projectMd(answers, autoBody), autoBody });
+  units.push({ kind: "create-only", path: "DECISIONS.md", content: DECISIONS_TEMPLATE });
   units.push({ kind: "data", path: ".seance/config.json", content: configJson(answers, settings, config) });
   return units;
 }

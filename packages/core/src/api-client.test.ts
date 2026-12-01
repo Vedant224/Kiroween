@@ -158,3 +158,23 @@ describe("P9: parseApiUrl properties", () => {
     );
   });
 });
+describe("decision field in the client helpers (Task 13)", () => {
+  const decision = "## 2026-12-01 Task 1: t\n" + "- Why: " + "w".repeat(4_000) + "\n";
+  it("fitQuizFiles counts a 4 KB decision in the body size, so fewer files fit", () => {
+    const files = [0, 1, 2].map((i) => ({ path: `a${i}.ts`, content: "a".repeat(33_000) }));
+    const without = fitQuizFiles(files, { seed: 0, attempt: 0 });
+    const withDecision = fitQuizFiles(files, { seed: 0, attempt: 0, decision });
+    expect(without.files).toHaveLength(3);
+    expect(withDecision.files.length).toBeLessThan(without.files.length);
+    expect(bytes({ files: withDecision.files, seed: 0, attempt: 0, decision })).toBeLessThanOrEqual(102_400);
+  });
+  it("fitQuizFiles without a decision gives the same result as before", () => {
+    const files = [{ path: "a.ts", content: "a".repeat(50) }];
+    expect(fitQuizFiles(files, { seed: 3, attempt: 1 })).toEqual(fitQuizFiles(files, { seed: 3, attempt: 1, decision: undefined }));
+  });
+  it("parseQuizResponse keeps a question about DECISIONS.md only when that path is allowed", () => {
+    const reply = { questions: [question("src/a.ts"), question("DECISIONS.md", "decision")], servedBy: "gemini" };
+    expect(parseQuizResponse(reply, ["src/a.ts"])?.questions).toHaveLength(1);
+    expect(parseQuizResponse(reply, ["src/a.ts", "DECISIONS.md"])?.questions).toHaveLength(2);
+  });
+});

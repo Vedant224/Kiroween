@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { AUTO_START, RULES_START } from "@seance/core";
+import { AUTO_START, DECISIONS_TEMPLATE, RULES_START } from "@seance/core";
 import { REAL_WRITE_OPS, type WriteOps } from "../init-fs.js";
 import { PromptCancelled, type Prompter } from "../prompter.js";
 import { runInit, type InitDeps, type InitOptions } from "./init.js";
@@ -115,12 +115,12 @@ async function readJson(dir: string, path: string): Promise<any> {
 }
 
 describe("runInit: a fresh folder", () => {
-  it("writes the 11 files and prints the summary", async () => {
+  it("writes the 12 files and prints the summary", async () => {
     const dir = await makeDir();
     const { code, text } = await run(dir);
     expect(code).toBe(0);
     const tree = await readTree(dir);
-    expect(tree).toHaveLength(11);
+    expect(tree).toHaveLength(12);
     expect(tree).toMatchSnapshot();
     expect(text).toContain("Checklist 100%");
     expect(text).toContain("Commit `.kiro/`");
@@ -133,7 +133,7 @@ describe("runInit: a fresh folder", () => {
     const second = await run(dir);
     expect(second.code).toBe(0);
     const fileLines = second.lines.filter((line) => line.startsWith("  ") && !line.startsWith("  Commit") && !line.startsWith("  The sync"));
-    expect(fileLines).toHaveLength(11);
+    expect(fileLines).toHaveLength(12);
     for (const line of fileLines) expect(line.trim().startsWith("unchanged")).toBe(true);
     expect(await readTree(dir)).toEqual(before);
   });
@@ -542,7 +542,7 @@ describe("runInit: symlinks and non-folders in parent paths (S1)", () => {
     expect(first.code).toBe(0);
     // The files are in the real folder, and the folder that holds the link got nothing next to it.
     const tree = await readTree(real);
-    expect(tree).toHaveLength(11);
+    expect(tree).toHaveLength(12);
     expect(await readdir(holder)).toEqual(["linked-root"]);
     for (const path of tree.map((file) => file.path)) expect(labelOf(first.lines, path), path).toBe("created");
     const second = await run(link);
@@ -745,5 +745,68 @@ describe("runInit: --yes and the description (S5)", () => {
     const { lines } = await runYes(dir, { dryRun: true });
     expect(lines.some((line) => line.startsWith("detected: name"))).toBe(true);
     expect(await readdir(dir)).toEqual(before);
+  });
+});
+
+// Task 13: `seance init` creates DECISIONS.md once and never writes it again (seance-init 11.1-11.3).
+describe("runInit: DECISIONS.md (Task 13)", () => {
+  const RULE = "After every task, add an entry at the end of DECISIONS.md";
+  it("a fresh `init --yes` creates DECISIONS.md from the template and adds the rule to the steering file and the AGENTS.md block", async () => {
+    const dir = await makeDir();
+    const { code, lines } = await runYes(dir);
+    expect(code).toBe(0);
+    expect(await readFile(join(dir, "DECISIONS.md"), "utf8")).toBe(DECISIONS_TEMPLATE);
+    expect(labelOf(lines, "DECISIONS.md")).toBe("created");
+    expect(await readFile(join(dir, ".kiro/steering/seance-project.md"), "utf8")).toContain(RULE);
+    expect(await readFile(join(dir, "AGENTS.md"), "utf8")).toContain(RULE);
+    expect(lines.join("\n")).toContain("`PROJECT.md`, `DECISIONS.md`, `.seance/config.json`");
+    expect(Object.keys((await readJson(dir, ".seance/manifest.json")).records)).not.toContain("DECISIONS.md");
+  });
+  it("a second run reports it unchanged", async () => {
+    const dir = await makeDir();
+    await runYes(dir);
+    const second = await runYes(dir);
+    expect(labelOf(second.lines, "DECISIONS.md")).toBe("unchanged");
+    expect(await readFile(join(dir, "DECISIONS.md"), "utf8")).toBe(DECISIONS_TEMPLATE);
+  });
+  it("a user-edited or agent-extended DECISIONS.md stays byte-identical (an empty one too)", async () => {
+    for (const content of ["# My own log\n", `${DECISIONS_TEMPLATE}\n## 2026-12-01 Task 1: x\n- Built: y\n`, ""]) {
+      const dir = await makeDir();
+      await writeFile(join(dir, "DECISIONS.md"), content);
+      const { code, lines } = await runYes(dir);
+      expect(code).toBe(0);
+      expect(labelOf(lines, "DECISIONS.md")).toBe("unchanged");
+      expect(await readFile(join(dir, "DECISIONS.md"), "utf8")).toBe(content);
+    }
+  });
+  it("a Latin-1 DECISIONS.md is skipped as not Seance's and stays byte-identical", async () => {
+    const dir = await makeDir();
+    const bytes = Buffer.from("# D\xE9cisions\n", "latin1");
+    await writeFile(join(dir, "DECISIONS.md"), bytes);
+    const { code, lines } = await runYes(dir);
+    expect(code).toBe(0);
+    expect(labelOf(lines, "DECISIONS.md")).toBe("skipped (not Seance's)");
+    expect(await readFile(join(dir, "DECISIONS.md"))).toEqual(bytes);
+  });
+  it("a folder named DECISIONS.md is skipped as not Seance's", async () => {
+    const dir = await makeDir();
+    await mkdir(join(dir, "DECISIONS.md"));
+    const { code, lines } = await runYes(dir);
+    expect(code).toBe(0);
+    expect(labelOf(lines, "DECISIONS.md")).toBe("skipped (not Seance's)");
+  });
+  it("`--targets agents-md` still creates it", async () => {
+    const dir = await makeDir();
+    const { code } = await runYes(dir, { targets: "agents-md" });
+    expect(code).toBe(0);
+    expect(await readFile(join(dir, "DECISIONS.md"), "utf8")).toBe(DECISIONS_TEMPLATE);
+    expect(await readFile(join(dir, "AGENTS.md"), "utf8")).toContain(RULE);
+  });
+  it("`--dry-run` lists it and writes nothing", async () => {
+    const dir = await makeDir();
+    const { code, lines } = await runYes(dir, { dryRun: true });
+    expect(code).toBe(0);
+    expect(labelOf(lines, "DECISIONS.md")).toBe("created");
+    expect(await readdir(dir)).toEqual([]);
   });
 });

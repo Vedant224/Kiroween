@@ -17,7 +17,11 @@ export const STRUCTURAL_CONCEPTS = [
 /** Extra concepts an AI question may test (they have no structural question). */
 export const EXTRA_CONCEPTS = ["error-handling", "data-flow", "state", "side-effects"] as const;
 
-export const QUIZ_CONCEPTS = [...STRUCTURAL_CONCEPTS, ...EXTRA_CONCEPTS] as const;
+/** The concepts of questions about code (the quiz prompt lists these). */
+export const CODE_CONCEPTS = [...STRUCTURAL_CONCEPTS, ...EXTRA_CONCEPTS] as const;
+/** The concept of the one question about the latest DECISIONS.md entry (AI only, never structural). */
+export const DECISION_CONCEPT = "decision" as const;
+export const QUIZ_CONCEPTS = [...CODE_CONCEPTS, DECISION_CONCEPT] as const;
 export type QuizConcept = (typeof QUIZ_CONCEPTS)[number];
 
 /** A quiz question as it leaves `generateQuiz`: always has a prompt and says where it came from. */

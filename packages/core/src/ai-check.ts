@@ -1,7 +1,9 @@
 // Checks on what an AI model returned: pull out the JSON, validate it, and keep only questions and
 // grades that are true to the structure map. Pure functions: no network, env or clock, and none of them throws.
-import { AI_LIMITS, AiEnvelopeSchema, AiGradeSchema, AiQuestionSchema } from "./ai-schemas.js";
+import { AI_LIMITS, AiEnvelopeSchema, AiGradeSchema, AiQuestionSchema, DECISION_CONCEPT } from "./ai-schemas.js";
 import type { AiQuestion, QuizItem } from "./ai-schemas.js";
+import { DECISIONS_PATH, decisionPromptText } from "./decision-log.js";
+import type { DecisionEntry } from "./decision-log.js";
 import type { Rubric } from "./scoring.js";
 import { fnv1a32 } from "./structural-questions.js";
 import type { StructuralQuestion } from "./structural-questions.js";
@@ -197,6 +199,34 @@ function isMeaningful(q: AiQuestion, g: Grounding): boolean {
   return choicesAreUnique(q.choices) && matches === 1;
 }
 
+// ---- The decision question: grounded in the DECISIONS.md entry instead of the map (Task 13, req 3.8) ----
+
+/** Lower-cased key terms of the entry's Chose and Why text: what a supported choice must be made of. */
+function decisionBasis(decision: DecisionEntry): Set<string> {
+  return keyTerms(`${decision.fields.chose ?? ""} ${decision.fields.why ?? ""}`);
+}
+/** A choice is supported when it has key terms and at least half of them are key terms of Chose and Why. */
+function isSupported(choice: string, basis: Set<string>): boolean {
+  const terms = keyTerms(choice);
+  return terms.size >= 1 && 2 * sharedCount(terms, basis) >= terms.size;
+}
+/** Backticked spans of a decision question: a map name, or text that appears in the entry. */
+function decisionBackticksAreGrounded(text: string, g: Grounding, entryText: string): boolean {
+  return backtickedSpans(text).every((span) => spanIsGrounded(span, g.allowed) || (span.trim() !== "" && entryText.includes(span)));
+}
+/** The 3.8 rules for a question with concept `decision`. The 3.3 path and ref rules do not apply to it. */
+function isGroundedDecision(q: AiQuestion, decision: DecisionEntry, g: Grounding): boolean {
+  if (q.kind !== "mcq" || q.source.path !== DECISIONS_PATH) return false;
+  const entryText = decisionPromptText(decision);
+  const lowerEntry = entryText.toLowerCase();
+  if (!q.refs.every((ref) => containsName(lowerEntry, ref.toLowerCase()))) return false;
+  if (!q.refs.some((ref) => containsName(q.prompt.toLowerCase(), ref.toLowerCase()))) return false;
+  if (![q.prompt, ...q.choices].every((text) => decisionBackticksAreGrounded(text, g, entryText))) return false;
+  const answer = q.answer.trim();
+  if (!choicesAreUnique(q.choices) || q.choices.filter((c) => c.trim() === answer).length !== 1) return false;
+  const basis = decisionBasis(decision);
+  return q.choices.every((choice) => isSupported(choice, basis) === (choice.trim() === answer));
+}
 /** Keeps the line number only when the path is a file of the map and the line is inside it. */
 function checkedSource(q: AiQuestion, map: StructureMap): { path: string; line?: number } {
   const file = map.files.find((f) => f.path === q.source.path);
@@ -217,7 +247,7 @@ function shuffleChoices(choices: string[], id: string, seed: number, attempt: nu
   return keyed.map((k) => k.text);
 }
 
-function toChoiceItem(q: ChoiceQuestion, id: string, map: StructureMap, seed: number, attempt: number): QuizItem {
+function toChoiceItem(q: ChoiceQuestion, id: string, source: { path: string; line?: number }, seed: number, attempt: number): QuizItem {
   const answer = q.answer.trim();
   const choices = shuffleChoices(
     q.choices.map((c) => c.trim()),
@@ -232,7 +262,7 @@ function toChoiceItem(q: ChoiceQuestion, id: string, map: StructureMap, seed: nu
     choices,
     answerIndex: choices.indexOf(answer),
     prompt: q.prompt.trim(),
-    source: checkedSource(q, map),
+    source,
     origin: "ai",
   };
 }
@@ -254,25 +284,61 @@ function toExplainItem(q: ExplainQuestion, id: string, map: StructureMap): QuizI
   };
 }
 
+/** True when the reply holds at least one decision question that passes the 3.8 checks (so its slot is reserved). */
+function hasValidDecision(questions: unknown[], decision: DecisionEntry | undefined, g: Grounding): boolean {
+  if (decision === undefined) return false;
+  return questions.some((raw) => {
+    const parsed = AiQuestionSchema.safeParse(raw);
+    return parsed.success && parsed.data.concept === DECISION_CONCEPT && isGroundedDecision(parsed.data, decision, g);
+  });
+}
+
 /**
  * Turns the model's JSON into quiz items. Bad questions are dropped one by one; if fewer than 3 are left
  * the whole reply is `semantic` (product decision 1). The model gives answer text, we compute the index.
  */
-export function checkAiQuiz(json: unknown, map: StructureMap, opts: { seed: number; attempt: number }): Checked<QuizItem[]> {
+export function checkAiQuiz(
+  json: unknown,
+  map: StructureMap,
+  opts: { seed: number; attempt: number; decision?: DecisionEntry },
+): Checked<QuizItem[]> {
   const envelope = AiEnvelopeSchema.safeParse(json);
   if (!envelope.success) return { ok: false, reason: "invalid" };
 
   const grounding = groundingOf(map);
   const counts = { mcq: 0, "what-if": 0, explain: 0 };
   const items: QuizItem[] = [];
+  let decisionKept = false; // at most one decision question (req 3.8)
+  // The decision question has a reserved slot of the 3 mcq, wherever it is listed (req 3.8, changed after review).
+  const reserved = hasValidDecision(envelope.data.questions, opts.decision, grounding);
+  const codeMcqLimit = KEEP_LIMITS.mcq - (reserved ? 1 : 0);
+  let codeMcq = 0;
   for (const raw of envelope.data.questions) {
     const parsed = AiQuestionSchema.safeParse(raw);
-    if (!parsed.success || !isMeaningful(parsed.data, grounding)) continue;
+    if (!parsed.success) continue;
     const q = parsed.data;
-    if (counts[q.kind] >= KEEP_LIMITS[q.kind]) continue;
+    const isDecision = q.concept === DECISION_CONCEPT;
+    // Without a decision every `decision` question is dropped (req 3.9).
+    if (isDecision) {
+      if (opts.decision === undefined || decisionKept || !isGroundedDecision(q, opts.decision, grounding)) continue;
+    } else if (!isMeaningful(q, grounding)) {
+      continue;
+    }
+    // The decision question uses its reserved slot; code mcq stop one earlier when it exists.
+    if (!isDecision) {
+      if (q.kind === "mcq" ? codeMcq >= codeMcqLimit : counts[q.kind] >= KEEP_LIMITS[q.kind]) continue;
+      if (q.kind === "mcq") codeMcq += 1;
+    }
     const id = `ai:${q.kind}:${counts[q.kind]}`;
     counts[q.kind] += 1;
-    items.push(q.kind === "explain" ? toExplainItem(q, id, map) : toChoiceItem(q, id, map, opts.seed, opts.attempt));
+    if (q.kind === "explain") {
+      items.push(toExplainItem(q, id, map));
+    } else if (isDecision && opts.decision !== undefined) {
+      decisionKept = true;
+      items.push(toChoiceItem(q, id, { path: DECISIONS_PATH, line: opts.decision.line }, opts.seed, opts.attempt));
+    } else {
+      items.push(toChoiceItem(q, id, checkedSource(q, map), opts.seed, opts.attempt));
+    }
   }
   if (items.length < AI_LIMITS.minAiQuestions) return { ok: false, reason: "semantic" };
   return { ok: true, value: items };

@@ -2,6 +2,7 @@
 // (to check what clients send) and by the CLI and web app (to check what the API sends back). Pure: no I/O.
 import { z } from "zod";
 import { QuizItemSchema, AI_LIMITS, type QuizItem } from "./ai-schemas.js";
+import { DECISION_LIMITS } from "./decision-log.js";
 import { normalisePath } from "./map-basics.js";
 import { StructureMapSchema } from "./structure-map-schema.js";
 
@@ -45,6 +46,7 @@ export const QuizRequestSchema = z.strictObject({
   files: SourceFilesSchema,
   seed: z.int().min(0).max(API_LIMITS.maxSeed).optional(),
   attempt: z.int().min(0).max(API_LIMITS.maxAttempt).optional(),
+  decision: z.string().min(1).max(DECISION_LIMITS.maxPromptChars).optional(), // the latest DECISIONS.md entry (Task 13)
 });
 
 export const GradeRequestSchema = z.strictObject({

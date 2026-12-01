@@ -70,3 +70,6 @@ Run `npm run test:core` after every core step and `npm run test:cli` after every
   - [x] 13.6 Nits: `buildStructureMap` in try/catch (zero questions, req 4.7, test I18 through `SyncDeps.buildMap`); one `GIT_HASH` pattern; `saveState` takes a `SaveInput` object and `RawChange` / `ReadResult` replace the `ReturnType<...>` types; comment on `Stop`; final newline in `core/src/index.ts` and `core/src/markers.ts`.
   - [x] 13.7 Known limits added to requirements open questions 25-28 (no `.gitignore`, cap before the snapshot filter, strict `lastSync`, long paths).
   - [x] 13.8 `npm test` and `npm run typecheck` pass.
+
+- [x] 14. Decision log check (added Dec 1: decision log)
+  - Work from `.kiro/specs/seance-quiz/tasks.md`, section "Task 13: decision log" (one list for the whole feature). Requirements here: 9.1-9.7; design "Decision log check".

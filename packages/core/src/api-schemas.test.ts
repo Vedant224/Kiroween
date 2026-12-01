@@ -159,3 +159,19 @@ describe("P2: a request that passes never makes buildStructureMap throw", () => 
     }
   });
 });
+describe("QuizRequestSchema decision field (Task 13)", () => {
+  it("accepts a decision of 1 to 4 096 characters and rejects 4 097 and an empty string", () => {
+    expect(quizIssue({ files: FILES, decision: "x" })).toBe("ok");
+    expect(quizIssue({ files: FILES, decision: "x".repeat(4_096) })).toBe("ok");
+    expect(quizIssue({ files: FILES, decision: "x".repeat(4_097) })).toBe("decision");
+    expect(quizIssue({ files: FILES, decision: "" })).toBe("decision");
+  });
+  it("rejects a decision that is not a string, and still rejects unknown keys", () => {
+    expect(quizIssue({ files: FILES, decision: { chose: "x" } })).toBe("decision");
+    expect(quizIssue({ files: FILES, decision: 5 })).toBe("decision");
+    expect(quizIssue({ files: FILES, entry: "x" })).not.toBe("ok");
+  });
+  it("a body without decision still passes", () => {
+    expect(quizIssue({ files: FILES, seed: 1, attempt: 0 })).toBe("ok");
+  });
+});

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { CHECKLIST_IDS, InitAnswersSchema, type ChecklistId, type InitAnswers } from "./init-checklist.js";
-import { renderInitFiles, type RenderedUnit } from "./init-templates.js";
+import { DECISIONS_TEMPLATE, renderInitFiles, type RenderedUnit } from "./init-templates.js";
 import { AUTO_END, AUTO_START, RULES_END, RULES_START, findBlock } from "./markers.js";
 import { MAX_MANIFEST_RECORDS, TEMPLATE_VERSION, type InitSettings, type Manifest, type ManifestRecord } from "./seance-config.js";
 import { arbAnswers, arbSettings } from "./test-support/arb-answers.js";
@@ -496,5 +496,38 @@ describe("P8: a second run changes nothing", () => {
         }
       }),
     );
+  });
+});
+describe("DL7: DECISIONS.md is create-only", () => {
+  it("is created from exactly the template when missing, with no manifest record", () => {
+    const plan = planInit(units(), new Map(), EMPTY);
+    const write = writeFor(plan, "DECISIONS.md");
+    expect(write.action).toBe("create");
+    expect(write.content).toBe(DECISIONS_TEMPLATE);
+    expect(write.record).toBeUndefined();
+    expect(Object.keys(plan.manifest.records)).not.toContain("DECISIONS.md");
+  });
+  it("is never written when it exists as any file text (the user or an agent edited it)", () => {
+    fc.assert(
+      fc.property(fc.oneof(fc.string(), fc.constant(""), fc.constant(DECISIONS_TEMPLATE)), (content) => {
+        const plan = planInit(units(), new Map<string, Existing>([["DECISIONS.md", { type: "file", content }]]), EMPTY);
+        const write = writeFor(plan, "DECISIONS.md");
+        expect(write.action).toBe("unchanged");
+        expect(write.content).toBeUndefined();
+      }),
+    );
+  });
+  it("is skipped as foreign when it is not a regular file", () => {
+    const plan = planInit(units(), new Map<string, Existing>([["DECISIONS.md", { type: "other" }]]), EMPTY);
+    expect(writeFor(plan, "DECISIONS.md")).toEqual({ path: "DECISIONS.md", action: "skip-foreign" });
+  });
+  it("is planned for every target, and a second run reports it unchanged", () => {
+    for (const targets of [["kiro"], ["agents-md"]] as const) {
+      const rendered = units(FULL, { ...BOTH, targets: [...targets] });
+      const first = planInit(rendered, new Map(), EMPTY);
+      expect(writeFor(first, "DECISIONS.md").action).toBe("create");
+      const second = planInit(rendered, apply(new Map(), first), first.manifest);
+      expect(writeFor(second, "DECISIONS.md").action).toBe("unchanged");
+    }
   });
 });

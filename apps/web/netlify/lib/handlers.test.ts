@@ -359,3 +359,54 @@ describe("H11: headers and logs", () => {
     expect(JSON.parse(logs[0]!)).toEqual({ route: "quiz", status: 500, ms: 0, error: "TypeError" });
   });
 });
+// Task 13: the optional `decision` text of /api/quiz (hosted-api requirement 5.5). Numbered H13-H16 in the spec; the earlier
+// "H13: hosted time limits" test keeps its label, so these are named by their spec number and the word decision.
+describe("H13-H16 decision field (Task 13)", () => {
+  const DECISION = "## 2026-12-01 Task 1: Manifest\n- Built: a manifest\n- Chose: hash manifest\n- Why: edited files must never be overwritten\n";
+  const reply = { kind: "reply", content: validQuizReply() } as const;
+  it("H13 decision: a valid decision reaches the model as the Latest decision part", async () => {
+    const { deps, requests } = makeDeps({ env: GEMINI_ENV, behavior: reply });
+    const response = await handleQuiz(post("/api/quiz", { files: FILES, decision: DECISION }), ctx, deps);
+    expect(response.status).toBe(200);
+    expect(requests).toHaveLength(1);
+    const user = requests[0]?.messages[1]?.content ?? "";
+    expect(user).toContain("## Latest decision (DECISIONS.md)");
+    expect(user).toContain("- Chose: hash manifest");
+    expect(requests[0]?.messages[0]?.content).toContain("Decision question");
+  });
+  it("H14 decision: 4 097 characters is a 400 invalid_body at decision, and 4 096 is accepted", async () => {
+    const { deps } = makeDeps({ env: GEMINI_ENV, behavior: reply });
+    const response = await handleQuiz(post("/api/quiz", { files: FILES, decision: "x".repeat(4_097) }), ctx, deps);
+    expect(response.status).toBe(400);
+    const body = await json(response);
+    expect(body.error.code).toBe("invalid_body");
+    expect(body.error.message).toBe("The request body is not valid at decision.");
+    expect((await handleQuiz(post("/api/quiz", { files: FILES, decision: "x".repeat(4_096) }), ctx, deps)).status).toBe(200);
+  });
+  it("H15 decision: text without a usable entry is ignored silently (200, no decision part)", async () => {
+    for (const decision of ["no entry here", "## 2026-12-01 Task 1: t\n- Built: only this\n", "## 2026-12-01 Task 1: t\n- Chose: x\n- Why: none\n"]) {
+      const { deps, requests } = makeDeps({ env: GEMINI_ENV, behavior: reply });
+      const response = await handleQuiz(post("/api/quiz", { files: FILES, decision }), ctx, deps);
+      expect(response.status).toBe(200);
+      expect(requests[0]?.messages[1]?.content).not.toContain("Latest decision");
+      expect(requests[0]?.messages[0]?.content).not.toContain("Decision question");
+    }
+  });
+  it("H16 decision: the log line has no decision text, and a request without decision is unchanged", async () => {
+    const { deps, logs } = makeDeps({ env: GEMINI_ENV, behavior: reply });
+    await handleQuiz(post("/api/quiz", { files: FILES, decision: DECISION }), ctx, deps);
+    expect(logs).toHaveLength(1);
+    for (const secret of ["hash manifest", "overwritten", "Manifest", "DECISIONS"]) expect(logs[0]).not.toContain(secret);
+    const plain = makeDeps({ env: GEMINI_ENV, behavior: reply });
+    await handleQuiz(post("/api/quiz", { files: FILES }), ctx, plain.deps);
+    expect(plain.requests[0]?.messages[1]?.content).not.toContain("Latest decision");
+  });
+  it("uses only the latest entry of the text", async () => {
+    const two = `## 2026-11-01 Task 0: Old\n- Chose: old choice\n- Why: old reason\n${DECISION}`;
+    const { deps, requests } = makeDeps({ env: GEMINI_ENV, behavior: reply });
+    await handleQuiz(post("/api/quiz", { files: FILES, decision: two }), ctx, deps);
+    const user = requests[0]?.messages[1]?.content ?? "";
+    expect(user).toContain("hash manifest");
+    expect(user).not.toContain("old choice");
+  });
+});

@@ -1,8 +1,19 @@
 // Where `seance quiz` and `seance review` get their questions and grades from: structural questions and keyword grading
 // (no network), the user's own AI providers through @seance/ai, or the Seance hosted API (Task 8), all behind the same interface.
 import { generateQuiz, gradeExplanation, type ChainConfig, type ClientFactory } from "@seance/ai";
-import { AI_LIMITS, QuizItemSchema, fillQuiz, fitQuizFiles, generateStructuralQuestions, keywordGrade, parseGradeResponse, parseQuizResponse } from "@seance/core";
-import type { QuizItem, QuizSource, SourceFile, StructureMap } from "@seance/core";
+import {
+  AI_LIMITS,
+  DECISIONS_PATH,
+  QuizItemSchema,
+  decisionPromptText,
+  fillQuiz,
+  fitQuizFiles,
+  generateStructuralQuestions,
+  keywordGrade,
+  parseGradeResponse,
+  parseQuizResponse,
+} from "@seance/core";
+import type { DecisionEntry, QuizItem, QuizSource, SourceFile, StructureMap } from "@seance/core";
 import type { HostedApi } from "./hosted-api.js";
 
 export interface QuizInput {
@@ -10,6 +21,8 @@ export interface QuizInput {
   files: SourceFile[];
   seed: number;
   attempt: number;
+  /** The latest DECISIONS.md entry (with Chose and Why). Only the backends that send code use it; the structural one ignores it. */
+  decision?: DecisionEntry;
 }
 export interface QuizBackend {
   source: QuizSource;
@@ -76,10 +89,13 @@ function hostedBackend(hosted: HostedApi, warn: (line: string) => void): QuizBac
     destination: `the Seance API (${hosted.host})`,
     makeQuiz: async (input) => {
       const fallback = await local.makeQuiz(input);
-      const fit = fitQuizFiles(input.files, { seed: input.seed, attempt: input.attempt });
+      // The decision text is sent and counted in the body size only when there is a decision; its question may then point at DECISIONS.md.
+      const decision = input.decision === undefined ? undefined : decisionPromptText(input.decision);
+      const fit = fitQuizFiles(input.files, { seed: input.seed, attempt: input.attempt, ...(decision === undefined ? {} : { decision }) });
       if (fit.files.length === 0) return fallback;
-      const reply = await hosted.post("/api/quiz", { files: fit.files, seed: input.seed, attempt: input.attempt });
-      const parsed = reply.ok ? parseQuizResponse(reply.json, fit.files.map((file) => file.path)) : null;
+      const reply = await hosted.post("/api/quiz", { files: fit.files, seed: input.seed, attempt: input.attempt, ...(decision === undefined ? {} : { decision }) });
+      const sentPaths = fit.files.map((file) => file.path);
+      const parsed = reply.ok ? parseQuizResponse(reply.json, decision === undefined ? sentPaths : [...sentPaths, DECISIONS_PATH]) : null;
       if (parsed === null) {
         warn(`Seance API unavailable (${reply.ok ? "invalid reply" : reply.reason}); questions from the code structure`);
         return fallback;
@@ -123,7 +139,7 @@ export function createBackend(
     label: providerLabel(deps.config),
     destination: `your AI providers (${providerLabel(deps.config)})`,
     makeQuiz: async (input) => {
-      const quiz = await generateQuiz(input, chain);
+      const quiz = await generateQuiz({ map: input.map, files: input.files, seed: input.seed, attempt: input.attempt, ...(input.decision === undefined ? {} : { decision: input.decision }) }, chain);
       return { questions: quiz.questions, servedBy: quiz.servedBy, ...(quiz.model === undefined ? {} : { model: quiz.model }) };
     },
     grade: async (item, answer) => {

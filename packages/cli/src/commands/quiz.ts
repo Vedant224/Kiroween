@@ -12,6 +12,7 @@ import {
   applyQuizResult,
   buildStructureMap,
   currentQuestion,
+  decisionPromptText,
   fitQuizFiles,
   finishSession,
   formatMapSummary,
@@ -27,14 +28,14 @@ import {
   startSession,
   toPlainText,
 } from "@seance/core";
-import type { QuizApply, QuizItem, QuizSession, SourceFile, StructureMap } from "@seance/core";
+import type { DecisionEntry, QuizApply, QuizItem, QuizSession, SourceFile, StructureMap } from "@seance/core";
 import { createGitRunner, type GitRunner } from "../git.js";
 import { DEFAULT_API_URL, createHostedApi, type HostedApi } from "../hosted-api.js";
 import { askSendCode } from "../hosted-consent.js";
 import { errorCode, readExisting, resolveRoot, type WriteOps } from "../init-fs.js";
 import { PromptCancelled, type Prompter } from "../prompter.js";
 import { createBackend } from "../quiz-backend.js";
-import { readGate, readState, saveWithRetry } from "../quiz-io.js";
+import { readDecision, readGate, readState, saveWithRetry } from "../quiz-io.js";
 import { askQuestion, isDirectory, isSafeRelativePath, localDate, plural } from "../quiz-ui.js";
 
 export interface QuizOptions {
@@ -168,24 +169,29 @@ async function quizFlow(options: QuizOptions, deps: QuizDeps): Promise<number> {
   let sendMap = map;
   let sendBytes = bytes;
   let hosted: HostedApi | undefined;
+  // The latest DECISIONS.md entry is read only when code would leave the machine, before the question or the notice (Task 13, req 11.1, 11.4).
+  let decision: DecisionEntry | undefined;
+  if (parsed > 0 && (source === "hosted" || source === "local-ai")) decision = await readDecision(root);
   if (source === "hosted" && apiUrl !== undefined) {
     hosted = createHostedApi(apiUrl, deps.fetch === undefined ? {} : { fetch: deps.fetch });
-    const fit = fitQuizFiles(files, { seed, attempt });
+    const fit = fitQuizFiles(files, { seed, attempt, ...(decision === undefined ? {} : { decision: decisionPromptText(decision) }) });
     if (parsed === 0) {
       source = "structural"; // no code to send: nothing goes to the API
     } else if (fit.files.length === 0) {
       say(deps, "no file fits the API's 100 KB limit; questions from the code structure");
       source = "structural";
+      decision = undefined;
     } else {
       // The consent question shows what would be sent; the narrowed files and map are used only after a Yes (changed after review).
       const fitBytes = fit.files.reduce((sum, file) => sum + Buffer.byteLength(file.content), 0);
-      if (await askSendCode(deps.prompter, hosted.host, fit.files.length, (fitBytes / 1024).toFixed(1))) {
+      if (await askSendCode(deps.prompter, hosted.host, fit.files.length, (fitBytes / 1024).toFixed(1), decision !== undefined)) {
         if (fit.dropped > 0) say(deps, `${fit.dropped} ${plural(fit.dropped, "file", "files")} left out (the API takes 100 KB)`);
         sendFiles = fit.files;
         sendMap = buildStructureMap(fit.files);
         sendBytes = fitBytes;
       } else {
         source = "structural"; // sends nothing; the structural quiz uses the full map and files
+        decision = undefined;
       }
     }
   }
@@ -208,9 +214,9 @@ async function quizFlow(options: QuizOptions, deps: QuizDeps): Promise<number> {
     if (backend.sendsCode) {
       const kb = (sendBytes / 1024).toFixed(1);
       noticePrinted = true; // this line also covers grading (open question 18)
-      say(deps, toPlainText(`sending code from ${sendFiles.length} ${plural(sendFiles.length, "file", "files")} (${kb} KB) to ${backend.destination}; use --offline to keep it local`));
+      say(deps, toPlainText(`sending code from ${sendFiles.length} ${plural(sendFiles.length, "file", "files")} (${kb} KB)${decision === undefined ? "" : " and the latest DECISIONS.md entry"} to ${backend.destination}; use --offline to keep it local`));
     }
-    const made = await backend.makeQuiz({ map: sendMap, files: sendFiles, seed, attempt });
+    const made = await backend.makeQuiz({ map: sendMap, files: sendFiles, seed, attempt, ...(decision === undefined ? {} : { decision }) });
     questions = usable(made.questions);
     if (backend.sendsCode && made.servedBy !== "structural") {
       deps.out(toPlainText(`Questions by ${made.servedBy}${made.model === undefined ? "" : ` (${made.model})`}`));

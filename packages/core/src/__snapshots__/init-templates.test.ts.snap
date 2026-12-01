@@ -14,6 +14,7 @@ inclusion: always
 - Out of scope: No user accounts
 - Extra rules: Use named exports
 - Read PROJECT.md first instead of scanning the repo, and update it after each task.
+- After every task, add an entry at the end of DECISIONS.md in the format shown at the top of that file: the task, what you built and how, where you got stuck, the options you considered, what you chose and why, and open questions for the user.
 ",
     "kind": "file",
     "path": ".kiro/steering/seance-project.md",
@@ -143,6 +144,7 @@ inclusion: always
 - Out of scope: No user accounts
 - Extra rules: Use named exports
 - Read PROJECT.md first instead of scanning the repo, and update it after each task.
+- After every task, add an entry at the end of DECISIONS.md in the format shown at the top of that file: the task, what you built and how, where you got stuck, the options you considered, what you chose and why, and open questions for the user.
 
 ### Security rules (written by Seance)
 - Ask before adding any dependency. Pin exact versions (\`npm install --save-exact <pkg>\`) and commit the lockfile.
@@ -173,6 +175,7 @@ inclusion: always
 - Out of scope: No user accounts
 - Extra rules: Use named exports
 - Read PROJECT.md first instead of scanning the repo, and update it after each task.
+- After every task, add an entry at the end of DECISIONS.md in the format shown at the top of that file: the task, what you built and how, where you got stuck, the options you considered, what you chose and why, and open questions for the user.
 
 ### Security rules (written by Seance)
 - Ask before adding any dependency. Pin exact versions (\`npm install --save-exact <pkg>\`) and commit the lockfile.
@@ -224,6 +227,23 @@ _Filled by \`seance sync\` after each Kiro task._
 ",
     "kind": "create-only",
     "path": "PROJECT.md",
+  },
+  {
+    "content": "# DECISIONS.md
+Decision log. After every task the AI agent adds one entry at the end of this file. Seance reads it: \`seance sync\` warns when a task added none, and \`seance quiz\` can ask about the latest one.
+Format of an entry: a heading \`## YYYY-MM-DD Task <id>: <title>\`, then these six bullets in this order (write \`none\` when there is nothing to say): \`- Built:\` what was built and how; \`- Stuck:\` where it got stuck; \`- Options:\` the options considered; \`- Chose:\` what was chosen; \`- Why:\` why; \`- Open questions:\` questions for the user.
+<!--
+## YYYY-MM-DD Task <id>: <short title>
+- Built: <what was built and how>
+- Stuck: <where it got stuck, or none>
+- Options: <option A; option B>
+- Chose: <the option taken>
+- Why: <the reason>
+- Open questions: <questions for the user, or none>
+-->
+",
+    "kind": "create-only",
+    "path": "DECISIONS.md",
   },
   {
     "content": "{

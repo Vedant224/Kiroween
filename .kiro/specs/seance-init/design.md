@@ -430,3 +430,79 @@ Generators: `arbAnswers` = for each id either missing, `undecided`, or a valid v
   - `isTTY: false` without `--yes` -> exit 1, folder still empty. `--dry-run` -> exit 0, folder still empty. Invalid `.seance/config.json` (`{`) -> exit 1, nothing else written. Prompter throws `PromptCancelled` at question 3 -> exit 130, folder still empty. `--gate maybe` -> exit 1.
   - Write failure **(changed after review)**: with `.kiro/agents` a file the tutor agent is now skipped as foreign (open question 37 and 42), so the write failure is made with the `InitDeps.fs` seam: a `writeFile` that creates the temporary file and then throws for the path of `seance-tutor.json` -> exit 1, `could not write .kiro/agents/seance-tutor.json: <code>`, manifest present with the records of the files written before it, and no `*.seance-tmp-*` file left.
 - **E8 Generated JSON**: each hook file parses and matches a test-only zod schema (`version: "v1"`, `hooks` array of `{ name, trigger in the 10 tech.md triggers, matcher?, description?, action: { type: "command", command } | { type: "agent", prompt }, timeout? }`); the tutor agent parses, has no `model`, and its prompt contains the four tool names, the project name and `seance quiz`.
+
+## Decision log (added Dec 1: decision log; req 11.x)
+
+```ts
+// core/decision-log.ts (pure; reused by sync, quiz, the hosted API and the Job 2 MCP tool get_decisions)
+export const DECISIONS_PATH = "DECISIONS.md";
+export const DECISION_LIMITS = { maxFileBytes: 262_144, maxEntries: 200, maxTitleChars: 200, maxFieldChars: 1_000, maxPromptChars: 4_096 } as const;
+export const DECISION_FIELDS = ["built", "stuck", "options", "chose", "why", "openQuestions"] as const;
+export type DecisionField = (typeof DECISION_FIELDS)[number];
+export const DECISION_LABELS: Record<DecisionField, string>;   // "Built", "Stuck", "Options", "Chose", "Why", "Open questions"
+export interface DecisionEntry {
+  date: string;                    // "YYYY-MM-DD", shape only
+  task: string;                    // "13", "3a", "13.2"
+  title: string;                   // <= 200 chars
+  fields: Partial<Record<DecisionField, string>>;   // each <= 1 000 chars, one line, trimmed, non-empty
+  line: number;                    // 1-based line of the heading in the parsed text
+}
+export interface DecisionLog { entries: DecisionEntry[]; total: number }   // entries: the last 200 in file order; total: all headings
+export function parseDecisionLog(text: string): DecisionLog;
+export function latestDecision(log: DecisionLog): DecisionEntry | undefined;           // entries.at(-1)
+export function hasChoice(entry: DecisionEntry): boolean;                                // chose and why both present
+export function renderDecisionEntry(entry: Omit<DecisionEntry, "line">): string;       // heading + 6 bullets + "\n"
+export function decisionPromptText(entry: DecisionEntry): string;                        // <= 4 096 chars
+export function decisionKey(entry: DecisionEntry): string;                               // contentHash(`${date} Task ${task}: ${title}`)
+export const DecisionLogStateSchema;   // z.object({ count: z.int().min(0).max(1_000_000), latestKey: z.string().regex(/^fnv1a32:[0-9a-f]{8}$/).nullable() })
+export type DecisionLogState = { count: number; latestKey: string | null };
+export function decisionLogState(log: DecisionLog): DecisionLogState;                   // { count: total, latestKey: latest ? decisionKey(latest) : null }
+export function compareDecisionLog(stored: DecisionLogState | undefined, log: DecisionLog): "baseline" | "new-entry" | "no-new-entry";
+// core/init-templates.ts
+export const DECISIONS_TEMPLATE: string;
+```
+
+**Parsing** (`parseDecisionLog`), one pass over lines split at `\r\n`, `\n` or `\r`:
+1. **Skipped regions.** A line whose trimmed text starts with `<!--` opens a comment that ends on the first line containing `-->` (same line included). A line starting with ```` ``` ```` or `~~~` (up to 3 leading spaces) opens a fence closed by the next line starting with the same marker. Skipped lines are never headings or fields; they end the current field.
+2. **Heading.** `^## (\d{4}-\d{2}-\d{2}) Task ([A-Za-z0-9][A-Za-z0-9._-]{0,19}): (.*\S)\s*$`. It starts a new entry; title = group 3 trimmed, cut to 200. Any other line starting with `#` (any level) ends the current entry; following field lines are ignored until the next entry heading.
+3. **Field.** `^[-*]\s+(?:\*\*)?(built|stuck|options|chose|why|open questions)(?:\*\*)?\s*:(?:\*\*)?\s*(.*)$` (case-insensitive) inside an entry. The first occurrence of a label wins; the value is trimmed.
+4. **Continuation.** A non-blank line starting with 2+ spaces or a tab that is not a field line is appended to the current field with one space (nested option bullets keep their `- `). A blank line or any other line ends the current field.
+5. **Clean and cap.** Every value: control characters and U+2028/U+2029 become a space, runs of whitespace collapse, trim, cut to 1 000 characters. An empty value is left out of `fields`. Keep `total`; keep only the last 200 entries.
+No regular expression runs over the whole text, only per line, so the time is linear.
+
+**Rendering** (`renderDecisionEntry`): `## {date} Task {task}: {title}` then `- {Label}: {value or "none"}` for the six labels in order, `\n` line breaks, final `\n`. Values and title go through the step-5 clean first, and `<!--` / `-->` are removed until none is left (so a rendered entry cannot open a comment). **`decisionPromptText`**: `toPlainText(renderDecisionEntry(entry), { keepNewlines: true, maxChars: 4_096 })`.
+
+**Compare** (`compareDecisionLog`): `stored` undefined -> `baseline`; `log.total > stored.count` -> `new-entry`; latest exists and `decisionKey(latest) !== stored.latestKey` -> `new-entry`; else `no-new-entry`.
+
+**`DECISIONS_TEMPLATE`** (unit `{ kind: "create-only", path: "DECISIONS.md", content }`, no `autoBody`; the `RenderedUnit` create-only member widens to `path: "PROJECT.md" | "DECISIONS.md"` with `autoBody` required only for `PROJECT.md`; `planInit`: missing -> `create`, `file` -> `unchanged`, `other` -> `skip-foreign`, no record):
+```md
+# DECISIONS.md
+
+Decision log. After every task the AI agent adds one entry at the end of this file. Seance reads it: `seance sync` warns when a task added none, and `seance quiz` can ask about the latest one.
+
+Format of an entry: a heading `## YYYY-MM-DD Task <id>: <title>`, then these six bullets in this order (write `none` when there is nothing to say): `- Built:` what was built and how; `- Stuck:` where it got stuck; `- Options:` the options considered; `- Chose:` what was chosen; `- Why:` why; `- Open questions:` questions for the user.
+
+<!--
+## YYYY-MM-DD Task <id>: <short title>
+- Built: <what was built and how>
+- Stuck: <where it got stuck, or none>
+- Options: <option A; option B>
+- Chose: <the option taken>
+- Why: <the reason>
+- Open questions: <questions for the user, or none>
+-->
+```
+**Steering bullet** (req 11.1): appended after the "Read PROJECT.md first" bullet of `seance-project.md`; the AGENTS.md block body picks it up because it is built from the same bullets. The summary tip becomes "Commit `.kiro/`, `AGENTS.md`, `PROJECT.md`, `DECISIONS.md`, `.seance/config.json` and `.seance/manifest.json`. ...".
+
+**Properties (fast-check, `numRuns` 100).** Generators: `arbDecisionEntry` = date from `fc.date` in 2000-2099 formatted, task from `[A-Za-z0-9._-]` (1-20, first alphanumeric), title and fields from `fc.string` plus a pool (`**`, `<!--`, `-->`, `` ` ``, `\n`, `\r`, `## `, `- Why:`, `\u2028`), each field present or absent, then run through the clean so the entry is in normal form; `arbLogText` = template, rendered entries, comments, fences, other headings and random lines joined in random order.
+| # | Property | Req. |
+|---|---|---|
+| DL1 | `parseDecisionLog` never throws for `fc.string()` and `arbLogText`; deterministic; `entries.length <= min(total, 200)`; every title <= 200, every field 1-1 000 chars without a line break; every `line` is a heading line of the input. | 11.5, 11.6 |
+| DL2 | Round trip: for 1-5 `arbDecisionEntry`, `parseDecisionLog(rendered.join("\n"))` gives `total` = k and the same entries in order (absent fields come back as `none`, so the generator compares through the render: `render(parse(render(e))) === render(e)`). With `DECISIONS_TEMPLATE` before them the entries are the same, `line` shifted. | 11.4, 11.8 |
+| DL3 | `latestDecision` is the last entry; appending `"\n" + renderDecisionEntry(e)` to any `arbLogText` makes an entry equal to `e` the latest (when the text does not end inside an open comment or fence: the generator closes them). | 11.7 |
+| DL4 | Text inside `<!-- -->` or a fence never gives an entry: wrapping any rendered entries in a comment gives `total` 0. `parseDecisionLog(DECISIONS_TEMPLATE).total === 0` (example). | 11.2, 11.5 |
+| DL5 | `compareDecisionLog(decisionLogState(log), log) === "no-new-entry"` for every parsed `arbLogText`; `compareDecisionLog(undefined, log) === "baseline"`; appending a rendered entry gives `new-entry` against the state before. | sync 9.2 |
+| DL6 | `decisionPromptText` is <= 4 096 chars, equals `toPlainText` of itself with `keepNewlines`, never contains `<!--`, deterministic. | 11.9 |
+| DL7 | `planInit` never writes `DECISIONS.md` when it exists as any `file` text (`arbExisting` gains that path); the action is `unchanged`; missing -> `create` with exactly `DECISIONS_TEMPLATE`. P3 still holds with the new steering bullet. | 11.1, 11.3 |
+
+Example tests: E-DL1 a hand-written entry with `- **Why:** x`, `- chose: y`, a nested `  - option A` under Options and a repeated `- Why:` parses to `why: "x"`, `chose: "y"`, `options: "... - option A"`; E-DL2 a `## Notes` heading between two entries ends the first; E-DL3 `## 2026-12-01 Task 13 Decision log` (no colon) is not an entry; E-DL4 205 entries give `total` 205 and 200 entries starting with the 6th.

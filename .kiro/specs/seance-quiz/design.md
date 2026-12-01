@@ -245,3 +245,18 @@ othing to quiz on.
 
 ## Error handling
 Core functions never throw on data read from disk (schemas and `readProgress` decide); they throw `RangeError` only for programming errors (an incomplete session, a bad attempt, an invalid item passed to `startSession`). `runQuiz` / `runReview` return exit codes and never call `process.exit`; `index.ts` already maps an unexpected throw to exit 1. Provider errors never reach the user: `generateQuiz` and `gradeExplanation` fall back on their own.
+
+## Decision question (added Dec 1: decision log; req 11.x)
+
+**Types.** `cli/src/quiz-backend.ts` `QuizInput` gains `decision?: DecisionEntry`. `local-ai` passes it to `generateQuiz`; `hosted` sends `decisionPromptText(decision)` (hosted-api design "Decision field"); `offline` / `structural` ignore it. `cli/src/quiz-io.ts` gains `readDecision(root): Promise<DecisionEntry | undefined>`: `readExisting(root, DECISIONS_PATH, DECISION_LIMITS.maxFileBytes)`; not a `file` -> undefined; else `latestDecision(parseDecisionLog(text))`, kept only when `hasChoice`. Never throws (a read error is undefined).
+
+**CLI flow changes** (`runQuiz` step 7): when `backend.sendsCode` and the map has a parsed file, `decision = await readDecision(root)` first; the hosted consent question and the 3.3 notice add ` and the latest DECISIONS.md entry` after `({kb} KB)` when `decision` is set; `backend.makeQuiz({ map, files, seed, attempt, ...(decision ? { decision } : {}) })`. After a hosted No the structural backend is used and `decision` is dropped. Nothing else in the flow changes: questions, cards and the result lines treat a `decision` item like any `mcq`.
+
+**Web app** (`apps/web`): no change in behaviour; if a `Record<QuizConcept, ...>` label map exists, it gains `decision: "decision"` so `npm run typecheck` passes.
+
+**Integration tests** (`commands/quiz.test.ts`, fake `ClientFactory`):
+- **Q14** `local-ai`, `DECISIONS.md` with the template and 2 entries: the notice has ` and the latest DECISIONS.md entry`; the fake's user message holds the second entry's `decisionPromptText` and not the first; the fake returns 2 code MCQs + 1 grounded decision MCQ + what-if + explain; the decision question is asked as `[decision] DECISIONS.md`; answering it wrong adds a card whose key starts with `decision:`.
+- **Q15** `--offline` with the same `DECISIONS.md`: output and state byte-identical to the same run without `DECISIONS.md`.
+- **Q16** `local-ai` with `DECISIONS.md` missing, template only, an entry without `Why`, and a Latin-1 file: notice byte-identical to today, no decision part in the fake's user message.
+- **Q17** hosted (fake fetch): the consent question names the entry; No -> no request; Yes -> the body has `decision`, and a reply question with `source.path` `DECISIONS.md` is asked.
+- **Q18** `seance review` of a due `decision:` card: stored question, choices reshuffled, no factory call.

@@ -1,7 +1,7 @@
 // Test helper (not part of the build): a tiny fake AI client for the handler tests, the fixture files, and request builders.
 // Same idea as packages/ai/src/test-support/fake-client.ts (copied, not imported across packages). Nothing here touches the network.
 import { ProviderCallError } from "@seance/ai";
-import type { ClientFactory, ProviderConfig } from "@seance/ai";
+import type { ChatRequest, ClientFactory, ProviderConfig } from "@seance/ai";
 import { createRateLimiter } from "@seance/core";
 import type { HandlerDeps } from "../handlers.js";
 
@@ -15,12 +15,13 @@ export const FILES = [
 /** What a fake provider does: answer with this text, or time out. */
 export type FakeBehavior = { kind: "reply"; content: string } | { kind: "timeout" };
 
-export function fakeFactory(behavior: FakeBehavior, calls: ProviderConfig[] = [], timeouts: number[] = []): ClientFactory {
+export function fakeFactory(behavior: FakeBehavior, calls: ProviderConfig[] = [], timeouts: number[] = [], requests: ChatRequest[] = []): ClientFactory {
   return (cfg, timeoutMs) => {
     timeouts.push(timeoutMs); // the time limit the chain gave this call (the budget): tests check it never passes the hosted maximum
     return {
-      async complete() {
+      async complete(request) {
         calls.push(cfg);
+        requests.push(request); // what the model was sent, so tests can check the messages
         if (behavior.kind === "timeout") throw new ProviderCallError("timeout");
         return behavior.content;
       },
@@ -50,6 +51,7 @@ export interface TestDeps {
   logs: string[];
   calls: ProviderConfig[];
   timeouts: number[]; // one per client made, in order
+  requests: ChatRequest[]; // every request a client received, in order
 }
 
 /** Handler deps with a fixed clock (0), a real limiter and a log spy. */
@@ -57,14 +59,15 @@ export function makeDeps(options: { env?: Record<string, string>; behavior?: Fak
   const logs: string[] = [];
   const calls: ProviderConfig[] = [];
   const timeouts: number[] = [];
+  const requests: ChatRequest[] = [];
   const deps: HandlerDeps = {
     env: options.env ?? {},
-    clientFactory: fakeFactory(options.behavior ?? { kind: "timeout" }, calls, timeouts),
+    clientFactory: fakeFactory(options.behavior ?? { kind: "timeout" }, calls, timeouts, requests),
     now: () => 0,
     limiter: options.limiter ?? createRateLimiter({ limit: options.limit ?? 1_000, windowMs: 600_000 }),
     log: (line) => logs.push(line),
   };
-  return { deps, logs, calls, timeouts };
+  return { deps, logs, calls, timeouts, requests };
 }
 
 /** A POST request with a JSON body (or any body) to the API. */

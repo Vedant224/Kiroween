@@ -11,6 +11,9 @@ import {
   apiError,
   buildStructureMap,
   firstIssuePath,
+  hasChoice,
+  latestDecision,
+  parseDecisionLog,
   rateKey,
 } from "@seance/core";
 import type { ApiErrorCode, RateLimiter } from "@seance/core";
@@ -117,7 +120,10 @@ export function handleQuiz(req: Request, context: NetlifyContext, deps: HandlerD
     QuizRequestSchema,
     async (data) => {
       const { files, seed = 0, attempt = 0 } = data;
-      const quiz = await generateQuiz({ map: buildStructureMap(files), files, seed, attempt }, chainOf(deps));
+      // The decision text is parsed again here, never trusted as an entry; without Chose and Why it is ignored (requirements 5.5).
+      const entry = data.decision === undefined ? undefined : latestDecision(parseDecisionLog(data.decision));
+      const decision = entry !== undefined && hasChoice(entry) ? entry : undefined;
+      const quiz = await generateQuiz({ map: buildStructureMap(files), files, seed, attempt, ...(decision === undefined ? {} : { decision }) }, chainOf(deps));
       // No `attempts` and no `unconfigured`: the client does not need to know which providers exist (requirements 5.2).
       return { body: { questions: quiz.questions, servedBy: quiz.servedBy, ...(quiz.model === undefined ? {} : { model: quiz.model }) }, servedBy: quiz.servedBy };
     },

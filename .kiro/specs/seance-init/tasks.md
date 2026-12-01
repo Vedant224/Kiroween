@@ -125,3 +125,6 @@ Run `npm run test:core` after every core step and `npm run test:cli` after every
   - [x] 16.3 Nit: a lone `\r` is a line break in the PowerShell reading, so no `\r` reaches a name; E4 rows.
   - [x] 16.4 Nit: "Not checked" list in open question 16 and `PROJECT.md`. `arbCommand` generates `$'npm'`, `zod#x` and trailing comments (P9, P10).
   - [x] 16.5 `npm test`, `npm run typecheck`, `npm audit`; mutation check (comment handling removed); docs. Not committed (the user commits).
+
+- [x] 17. Decision log (added Dec 1: decision log)
+  - Work from `.kiro/specs/seance-quiz/tasks.md`, section "Task 13: decision log" (one list for the whole feature). Requirements here: 11.1-11.10; design "Decision log".

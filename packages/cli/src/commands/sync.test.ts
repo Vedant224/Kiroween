@@ -438,3 +438,122 @@ describe.skipIf(!GIT_AVAILABLE)("seance sync on git repos", { timeout: 60_000 },
     expect(result).toEqual({ code: 1, lines: ["seance sync: --dir is not a folder"] });
   });
 });
+
+// Task 13: the decision log check (seance-sync 9.1-9.7). Named I13-I15 in the spec; the earlier I13-I18 tests keep their labels.
+describe.skipIf(!GIT_AVAILABLE)("seance sync decision log check (Task 13)", { timeout: 60_000 }, () => {
+  const WARNING = "seance sync: no new entry in DECISIONS.md since the last sync; the agent should add one after each task";
+  const MISSING = "seance sync: DECISIONS.md not found; run seance init to create it";
+  const SKIPPED = "seance sync: DECISIONS.md skipped (not a regular UTF-8 file under 256 KB)";
+  const entry = (task: number): string => `## 2026-11-30 Task ${task}: t${task}\n- Built: a\n- Stuck: none\n- Options: x; y\n- Chose: x\n- Why: because\n- Open questions: none\n`;
+  const INDEX_V3 = `${INDEX_V2}export const THREE = 3;\n`;
+  const INDEX_V4 = `${INDEX_V3}export const FOUR = 4;\n`;
+
+  it("I13: no line for the first record, a warning when a later sync has no new entry, none again after an appended entry", async () => {
+    const dir = await makeRepo();
+    await write(dir, "DECISIONS.md", `# DECISIONS.md\n\n${entry(1)}`);
+    await editBoth(dir);
+    const first = await sync(dir);
+    expect(first.code).toBe(0);
+    expect(first.lines).not.toContain(WARNING);
+    expect(first.lines.some((line) => line.includes("DECISIONS.md"))).toBe(false);
+    expect((await readState(dir)).decisionLog).toMatchObject({ count: 1 });
+
+    await write(dir, "src/index.ts", INDEX_V3);
+    const second = await sync(dir);
+    expect(second.code).toBe(0);
+    expect(second.lines.at(-1)).toBe(WARNING); // the decision line comes last
+    expect(second.lines.filter((line) => line.includes("DECISIONS.md"))).toEqual([WARNING]);
+    expect(await read(dir, "PROJECT.md")).toContain("`src/index.ts`");
+    expect((await readState(dir)).decisionLog).toMatchObject({ count: 1 });
+
+    await write(dir, "src/index.ts", INDEX_V4);
+    await appendFile(join(dir, "DECISIONS.md"), `\n${entry(2)}`);
+    const third = await sync(dir);
+    expect(third.code).toBe(0);
+    expect(third.lines.some((line) => line.includes("DECISIONS.md") && line.includes("no new entry"))).toBe(false);
+    expect((await readState(dir)).decisionLog).toMatchObject({ count: 2 });
+  });
+  it("I13: a sync with no new changes prints only the usual line and never checks", async () => {
+    const dir = await makeRepo();
+    await write(dir, "DECISIONS.md", entry(1));
+    await editBoth(dir);
+    await sync(dir);
+    expect(await sync(dir)).toEqual({ code: 0, lines: ["seance sync: no new changes since the last sync"] });
+  });
+  it("I14: a missing DECISIONS.md prints the hint and records count 0; a Latin-1 one prints the skipped line and keeps the stored record", async () => {
+    const dir = await makeRepo();
+    await editBoth(dir);
+    const first = await sync(dir);
+    expect(first.code).toBe(0);
+    expect(first.lines.at(-1)).toBe(MISSING);
+    expect((await readState(dir)).decisionLog).toEqual({ count: 0, latestKey: null });
+
+    await write(dir, "DECISIONS.md", entry(1));
+    await write(dir, "src/index.ts", INDEX_V3);
+    await sync(dir);
+    const stored = (await readState(dir)).decisionLog;
+    expect(stored).toMatchObject({ count: 1 });
+
+    await writeFile(join(dir, "DECISIONS.md"), Buffer.from("# D\xE9cisions\n", "latin1"));
+    await write(dir, "src/index.ts", INDEX_V4);
+    const third = await sync(dir);
+    expect(third.code).toBe(0);
+    expect(third.lines.at(-1)).toBe(SKIPPED);
+    expect((await readState(dir)).decisionLog).toEqual(stored);
+  });
+  it("I14: a DECISIONS.md over 256 KB or a folder named DECISIONS.md prints the skipped line", async () => {
+    const dir = await makeRepo();
+    await write(dir, "DECISIONS.md", "x".repeat(262_145));
+    await editBoth(dir);
+    expect((await sync(dir)).lines.at(-1)).toBe(SKIPPED);
+    const other = await makeRepo();
+    await mkdir(join(other, "DECISIONS.md"));
+    await write(other, "DECISIONS.md/note.txt", "x");
+    await editBoth(other);
+    expect((await sync(other)).lines.at(-1)).toBe(SKIPPED);
+  });
+  it("I15: the baseline sync on a clean tree records decisionLog and prints only the baseline line", async () => {
+    const dir = await makeRepo();
+    await write(dir, "DECISIONS.md", entry(1));
+    await git(dir, "add", "DECISIONS.md");
+    await git(dir, "commit", "-q", "-m", "decisions");
+    const first = await sync(dir);
+    expect(first).toEqual({ code: 0, lines: ["seance sync: no changes yet; baseline recorded for the next sync"] });
+    expect((await readState(dir)).decisionLog).toMatchObject({ count: 1 });
+  });
+  it("I15: the baseline with a missing DECISIONS.md records count 0 and prints no hint", async () => {
+    const dir = await makeRepo();
+    const first = await sync(dir);
+    expect(first.lines).toEqual(["seance sync: no changes yet; baseline recorded for the next sync"]);
+    expect((await readState(dir)).decisionLog).toEqual({ count: 0, latestKey: null });
+  });
+  it("I15: --dry-run prints the warning before the dry run line and writes nothing", async () => {
+    const dir = await makeRepo();
+    await write(dir, "DECISIONS.md", entry(1));
+    await editBoth(dir);
+    await sync(dir);
+    await write(dir, "src/index.ts", INDEX_V3);
+    const project = await read(dir, "PROJECT.md");
+    const state = await read(dir, ".seance/state.json");
+    const dry = await sync(dir, { dryRun: true });
+    expect(dry.code).toBe(0);
+    expect(dry.lines.at(-2)).toBe(WARNING);
+    expect(dry.lines.at(-1)).toMatch(/^seance sync: dry run, \d+ quiz questions, nothing written$/);
+    expect(await read(dir, "PROJECT.md")).toBe(project);
+    expect(await read(dir, ".seance/state.json")).toBe(state);
+  });
+  it("an invalid state file skips the check entirely", async () => {
+    const dir = await makeRepo();
+    await write(dir, ".seance/state.json", "{ nope");
+    await editBoth(dir);
+    const result = await sync(dir);
+    expect(result.lines.some((line) => line.includes("DECISIONS.md"))).toBe(false);
+  });
+  it("keeps the exit code and the line limit: at most 6 lines with a decision line", async () => {
+    const dir = await makeRepo();
+    await editBoth(dir);
+    const result = await sync(dir);
+    expect(result.code).toBe(0);
+    expect(result.lines.length).toBeLessThanOrEqual(6);
+  });
+});

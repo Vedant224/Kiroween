@@ -4,7 +4,8 @@ import fc from "fast-check";
 import { z } from "zod";
 import { DEPENDENCY_GUARD_SCRIPT } from "./dependency-guard.js";
 import { CHECKLIST_IDS, InitAnswersSchema, cleanAnswerText, type ChecklistId, type InitAnswers } from "./init-checklist.js";
-import { renderInitFiles, type RenderedUnit } from "./init-templates.js";
+import { parseDecisionLog } from "./decision-log.js";
+import { DECISIONS_TEMPLATE, renderInitFiles, type RenderedUnit } from "./init-templates.js";
 import { AUTO_END, AUTO_START, RULES_END, RULES_START, findBlock } from "./markers.js";
 import type { InitSettings, SeanceConfig } from "./seance-config.js";
 import { arbAnswers, arbSettings } from "./test-support/arb-answers.js";
@@ -82,6 +83,7 @@ describe("renderInitFiles: which units", () => {
       ".kiro/agents/seance-tutor.json",
       "AGENTS.md",
       "PROJECT.md",
+      "DECISIONS.md",
       ".seance/config.json",
     ]);
   });
@@ -91,13 +93,14 @@ describe("renderInitFiles: which units", () => {
     expect(paths).not.toContain("AGENTS.md");
     expect(paths).toContain(".kiro/agents/seance-tutor.json");
     expect(paths).toContain("PROJECT.md");
+    expect(paths).toContain("DECISIONS.md");
     expect(paths).toContain(".seance/config.json");
   });
 
   it("gives no .kiro files for the agents-md target only", () => {
     const paths = renderInitFiles(answersOf(FULL), { ...BOTH, targets: ["agents-md"] }).map((unit) => unit.path);
     expect(paths.filter((path) => path.startsWith(".kiro/"))).toEqual([]);
-    expect(paths).toEqual(["AGENTS.md", "PROJECT.md", ".seance/config.json"]);
+    expect(paths).toEqual(["AGENTS.md", "PROJECT.md", "DECISIONS.md", ".seance/config.json"]);
   });
 
   it("marks files, the block, PROJECT.md and the config with the right unit kinds and template ids", () => {
@@ -111,6 +114,7 @@ describe("renderInitFiles: which units", () => {
       ["file", "guard-script"],
       ["file", "agent-tutor"],
       ["block", "agents-rules"],
+      ["create-only", "-"],
       ["create-only", "-"],
       ["data", "-"],
     ]);
@@ -292,7 +296,7 @@ describe("AGENTS.md block and PROJECT.md", () => {
 
   it("builds PROJECT.md with the project name, the answers and one auto section", () => {
     const unit = unitAt(units, "PROJECT.md");
-    if (unit.kind !== "create-only") throw new Error("expected create-only");
+    if (unit.kind !== "create-only" || unit.path !== "PROJECT.md") throw new Error("expected the PROJECT.md create-only unit");
     expect(unit.content.startsWith("# PROJECT.md: todo-app\n")).toBe(true);
     expect(unit.content).toContain("- A small todo list for students");
     expect(unit.content).toContain("- TypeScript; React; package manager npm; tests: vitest");
@@ -361,6 +365,7 @@ describe("P3: shape, size and determinism", () => {
             : []),
           ...(settings.targets.includes("agents-md") ? ["AGENTS.md"] : []),
           "PROJECT.md",
+          "DECISIONS.md",
           ".seance/config.json",
         ];
         expect(first.map((unit) => unit.path)).toEqual(expected);
@@ -462,5 +467,42 @@ describe("P4: one marker pair, no headings or front matter from answers", () => 
 
   it("holds for answers that try to add markers, headings and front matter", () => {
     fc.assert(fc.property(arbHostileAnswers, arbSettings, (answers, settings) => check(answers, settings)));
+  });
+});
+describe("decision log: DECISIONS.md and the steering bullet (Task 13)", () => {
+  const RULE = "- After every task, add an entry at the end of DECISIONS.md in the format shown at the top of that file:";
+  it("DL4: the template parses to no entry and holds the format explanation and one example comment", () => {
+    expect(parseDecisionLog(DECISIONS_TEMPLATE).total).toBe(0);
+    expect(DECISIONS_TEMPLATE.startsWith("# DECISIONS.md\n")).toBe(true);
+    expect(DECISIONS_TEMPLATE.endsWith("-->\n")).toBe(true);
+    expect(DECISIONS_TEMPLATE.split("<!--")).toHaveLength(2);
+    for (const label of ["- Built:", "- Stuck:", "- Options:", "- Chose:", "- Why:", "- Open questions:"]) expect(DECISIONS_TEMPLATE).toContain(label);
+  });
+  it("renders DECISIONS.md as a create-only unit with exactly the template, whatever the targets", () => {
+    for (const targets of [["kiro"], ["agents-md"], ["kiro", "agents-md"]] as const) {
+      const unit = unitAt(renderInitFiles(answersOf(FULL), { ...BOTH, targets: [...targets] }), "DECISIONS.md");
+      expect(unit).toEqual({ kind: "create-only", path: "DECISIONS.md", content: DECISIONS_TEMPLATE });
+    }
+  });
+  it("the template has no answer text: it is the same for different projects", () => {
+    const other = renderInitFiles(answersOf({ ...FULL, projectName: "other-app", description: "Something else" }), BOTH);
+    expect(unitAt(other, "DECISIONS.md")).toEqual(unitAt(renderInitFiles(answersOf(FULL), BOTH), "DECISIONS.md"));
+    expect(DECISIONS_TEMPLATE).not.toContain("todo-app");
+  });
+  it("adds the rule right after the PROJECT.md rule, in the steering file and in the AGENTS.md block", () => {
+    const units = renderInitFiles(answersOf(FULL), BOTH);
+    const steering = textOf(unitAt(units, ".kiro/steering/seance-project.md")).split("\n");
+    const block = unitAt(units, "AGENTS.md");
+    if (block.kind !== "block") throw new Error("expected a block");
+    for (const lines of [steering, block.body.split("\n")]) {
+      const at = lines.findIndex((line) => line.startsWith("- Read PROJECT.md first"));
+      expect(at).toBeGreaterThan(0);
+      expect(lines[at + 1]?.startsWith(RULE)).toBe(true);
+    }
+  });
+  it("keeps the rule when answers are undecided, and the steering and block limits hold (P3)", () => {
+    const units = renderInitFiles(answersOf({ projectName: "demo" }), BOTH);
+    expect(textOf(unitAt(units, ".kiro/steering/seance-project.md"))).toContain("add an entry at the end of DECISIONS.md");
+    expect(steeringTexts(units).reduce((total, text) => total + lineCount(text), 0)).toBeLessThanOrEqual(60);
   });
 });

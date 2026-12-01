@@ -1,6 +1,6 @@
 // Tests for the quiz backends: offline and structural make no network call; local-ai uses the fake provider and falls back.
 import { readChainConfig } from "@seance/ai";
-import { buildStructureMap, checkAiQuiz, type QuizItem } from "@seance/core";
+import { buildStructureMap, checkAiQuiz, decisionPromptText, type DecisionEntry, type QuizItem } from "@seance/core";
 import { describe, expect, it } from "vitest";
 import { createHostedApi } from "./hosted-api.js";
 import { createBackend } from "./quiz-backend.js";
@@ -202,3 +202,76 @@ describe("hosted backend (C2)", () => {
     expect(long.posts[0]?.body.answer).toHaveLength(2_000);
   });
 });
+
+// Task 13: the decision in the backends (seance-quiz 11.3, 11.4; hosted-api 9.10).
+describe("decision in the backends", () => {
+  const decision: DecisionEntry = {
+    date: "2026-11-30",
+    task: "5",
+    title: "Manifest",
+    line: 9,
+    fields: { built: "a manifest", chose: "hash manifest", why: "edited files must never be overwritten" },
+  };
+  const decisionItem: QuizItem = {
+    id: "ai:mcq:0",
+    kind: "mcq",
+    concept: "decision",
+    prompt: "Why was the hash manifest chosen?",
+    source: { path: "DECISIONS.md", line: 9 },
+    origin: "ai",
+    choices: ["Edited files are never overwritten", "It is faster"],
+    answerIndex: 0,
+  };
+  function hostedSetup(questions: unknown[]) {
+    const posts: { path: string; body: any }[] = [];
+    const hosted = createHostedApi(new URL("https://api.test"), {
+      fetch: async (url, init) => {
+        posts.push({ path: new URL(String(url)).pathname, body: JSON.parse(String(init?.body)) });
+        return new Response(JSON.stringify({ questions, servedBy: "gemini", model: "m" }));
+      },
+    });
+    return { backend: createBackend("hosted", { config: readChainConfig({}), hosted }), posts };
+  }
+  it("the structural backends ignore the decision", async () => {
+    for (const source of ["offline", "structural"] as const) {
+      const backend = createBackend(source, { config });
+      const without = await backend.makeQuiz({ map, files, seed: 1, attempt: 0 });
+      expect(await backend.makeQuiz({ map, files, seed: 1, attempt: 0, decision })).toEqual(without);
+    }
+  });
+  it("local-ai passes the decision to the provider prompt", async () => {
+    const ai = fakeAi({ quizReply: "not json" });
+    await createBackend("local-ai", { config, clientFactory: ai.factory }).makeQuiz({ map, files, seed: 0, attempt: 0, decision });
+    expect(ai.calls[0]?.text).toContain("## Latest decision (DECISIONS.md)");
+    const plain = fakeAi({ quizReply: "not json" });
+    await createBackend("local-ai", { config, clientFactory: plain.factory }).makeQuiz({ map, files, seed: 0, attempt: 0 });
+    expect(plain.calls[0]?.text).not.toContain("Latest decision");
+  });
+  it("hosted sends decisionPromptText with the files and keeps a DECISIONS.md question", async () => {
+    const { backend, posts } = hostedSetup([decisionItem, ...aiQuestionsOf(4)]);
+    const quiz = await backend.makeQuiz({ map, files, seed: 1, attempt: 0, decision });
+    expect(posts[0]?.body).toEqual({ files, seed: 1, attempt: 0, decision: decisionPromptText(decision) });
+    expect(quiz.questions.map((q) => q.concept)).toContain("decision");
+  });
+  it("hosted without a decision sends no decision key and drops a DECISIONS.md question", async () => {
+    const { backend, posts } = hostedSetup([decisionItem, ...aiQuestionsOf(4)]);
+    const quiz = await backend.makeQuiz({ map, files, seed: 1, attempt: 0 });
+    expect(Object.keys(posts[0]?.body ?? {})).toEqual(["files", "seed", "attempt"]);
+    expect(quiz.questions.map((q) => q.concept)).not.toContain("decision");
+  });
+  it("hosted counts the decision in the body size: fewer files fit", async () => {
+    const big = [0, 1, 2].map((i) => ({ path: `src/big${i}.ts`, content: `export const A${i} = "${"a".repeat(33_000)}";\n` }));
+    const bigMap = buildStructureMap(big);
+    const without = hostedSetup([decisionItem]);
+    await without.backend.makeQuiz({ map: bigMap, files: big, seed: 0, attempt: 0 });
+    const long: DecisionEntry = { ...decision, fields: { ...decision.fields, built: "b".repeat(1_000), stuck: "s".repeat(1_000), options: "o".repeat(1_000), openQuestions: "q".repeat(1_000) } };
+    const withDecision = hostedSetup([decisionItem]);
+    await withDecision.backend.makeQuiz({ map: bigMap, files: big, seed: 0, attempt: 0, decision: long });
+    expect(without.posts[0]?.body.files).toHaveLength(3);
+    expect(withDecision.posts[0]?.body.files.length).toBeLessThan(3);
+  });
+});
+function aiQuestionsOf(count: number): QuizItem[] {
+  const checked = checkAiQuiz({ questions: validAiQuestions() }, map, { seed: 0, attempt: 0 });
+  return (checked.ok ? checked.value : []).slice(0, count);
+}

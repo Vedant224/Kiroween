@@ -1,7 +1,7 @@
 // generateQuiz: asks the provider chain for a quiz about a structure map. If no provider gives a good
 // answer, it returns the structural (no-AI) questions instead. It never fails because of a provider.
-import { buildQuizMessages, checkAiQuiz, fillQuiz, generateStructuralQuestions, QuizItemSchema } from "@seance/core";
-import type { QuizItem, SourceFile, StructuralQuestion, StructureMap } from "@seance/core";
+import { buildQuizMessages, checkAiQuiz, fillQuiz, generateStructuralQuestions, hasChoice, QuizItemSchema } from "@seance/core";
+import type { DecisionEntry, QuizItem, SourceFile, StructuralQuestion, StructureMap } from "@seance/core";
 import { runChain } from "./chain.js";
 import type { Attempt, ChainDeps } from "./chain.js";
 import type { ProviderName } from "./providers.js";
@@ -13,6 +13,8 @@ export interface QuizInput {
   seed?: number;
   /** Changes only the order of the choices on a retake. Default 0. */
   attempt?: number;
+  /** The latest DECISIONS.md entry. Used only when it has Chose and Why; otherwise ignored. */
+  decision?: DecisionEntry;
 }
 
 export interface Quiz {
@@ -43,14 +45,15 @@ function structuralItems(questions: StructuralQuestion[]): QuizItem[] {
  */
 export async function generateQuiz(input: QuizInput, deps: ChainDeps): Promise<Quiz> {
   const { map, files, seed = 0, attempt = 0 } = input;
+  const decision = input.decision !== undefined && hasChoice(input.decision) ? input.decision : undefined;
   if (map?.schemaVersion !== 1) throw new RangeError("the structure map must have schemaVersion 1");
 
   // The structural questions are made first: they validate seed and attempt, and they are the fallback.
   const structural = generateStructuralQuestions(map, { count: QUIZ_SIZE, seed, attempt });
   const unconfigured = deps.config.unconfigured;
 
-  const request = { messages: buildQuizMessages(map, files), maxTokens: QUIZ_MAX_TOKENS };
-  const chain = await runChain(request, (json) => checkAiQuiz(json, map, { seed, attempt }), deps);
+  const request = { messages: buildQuizMessages(map, files, decision), maxTokens: QUIZ_MAX_TOKENS };
+  const chain = await runChain(request, (json) => checkAiQuiz(json, map, { seed, attempt, ...(decision === undefined ? {} : { decision }) }), deps);
 
   // Questions that do not fit the output schema are dropped first, on both sides. Then `fillQuiz` tops the AI quiz up
   // from the valid structural questions, so a dropped question is replaced and the quiz still has 5 where possible.

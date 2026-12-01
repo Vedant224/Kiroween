@@ -1,7 +1,8 @@
 // Tests for generateQuiz: examples E1, E3, E4 (and E7 through the chain), properties P1, P2, P3 and P5.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fc from "fast-check";
-import { buildStructureMap, generateStructuralQuestions, QUIZ_CONCEPTS, QuizItemSchema, scoreQuiz } from "@seance/core";
+import { buildQuizMessages, buildStructureMap, DECISION_PROMPT_RULES, generateStructuralQuestions, QUIZ_CONCEPTS, QuizItemSchema, scoreQuiz } from "@seance/core";
+import type { DecisionEntry } from "@seance/core";
 import { generateQuiz } from "./quiz.js";
 import { readChainConfig } from "./providers.js";
 import {
@@ -236,5 +237,91 @@ describe("generateQuiz properties", () => {
       }),
       { numRuns: 100 },
     );
+  });
+});
+
+// Task 13: the decision question (ai-chain req 4.5, properties DQ4).
+describe("generateQuiz with a decision", () => {
+  const decision: DecisionEntry = {
+    date: "2026-12-01",
+    task: "5",
+    title: "Manifest",
+    line: 7,
+    fields: { built: "a manifest", chose: "hash manifest", why: "edited files must never be overwritten", options: "git history" },
+  };
+  const decisionQuestion = {
+    kind: "mcq",
+    concept: "decision",
+    prompt: "Why was the hash manifest chosen?",
+    choices: ["Edited files are never overwritten", "It is faster", "Git needs it"],
+    answer: "Edited files are never overwritten",
+    refs: ["manifest"],
+    source: { path: "DECISIONS.md" },
+  };
+  const q = validQuestions();
+  const withDecisionReply = JSON.stringify({ questions: [decisionQuestion, q[1], q[2], q[3], q[4]] });
+  const decisionContents = { ...QUIZ_CONTENTS, success: withDecisionReply };
+
+  it("sends the decision part to the model and keeps the grounded decision question", async () => {
+    const requests: import("./providers.js").ChatRequest[] = [];
+    const scripts = all(ok);
+    const deps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, decisionContents, { requests }) };
+    const { result: quiz } = await settle(generateQuiz({ ...input(), decision }, deps));
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.messages).toEqual(buildQuizMessages(fixtureMap, fixtureFiles, decision));
+    expect(requests[0]?.messages[0]?.content.endsWith(DECISION_PROMPT_RULES)).toBe(true);
+    expect(requests[0]?.messages[1]?.content).toContain("## Latest decision (DECISIONS.md)");
+    expect(quiz.servedBy).toBe("gemini");
+    expect(quiz.questions).toHaveLength(5);
+    expect(quiz.questions.filter((item) => item.concept === "decision")).toHaveLength(1);
+    expect(quiz.questions.find((item) => item.concept === "decision")?.source).toEqual({ path: "DECISIONS.md", line: 7 });
+  });
+  it("an entry without Why or Chose sends no decision part and drops a decision question", async () => {
+    for (const fields of [{ chose: "hash manifest" }, { why: "because" }, { chose: "none", why: "none" }, {}]) {
+      const requests: import("./providers.js").ChatRequest[] = [];
+      const scripts = all(ok);
+      const deps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, decisionContents, { requests }) };
+      const { result: quiz } = await settle(generateQuiz({ ...input(), decision: { ...decision, fields } }, deps));
+      expect(requests[0]?.messages).toEqual(buildQuizMessages(fixtureMap, fixtureFiles));
+      expect(JSON.stringify(requests[0])).not.toContain("Latest decision");
+      expect(quiz.questions.some((item) => item.concept === "decision")).toBe(false);
+    }
+  });
+  it("a decision question the checks drop is replaced by a structural question, so there are still 5", async () => {
+    const bad = { ...decisionQuestion, answer: "It is faster" }; // the correct choice has no support in Chose and Why
+    const scripts = all(ok);
+    const contents = { ...QUIZ_CONTENTS, success: JSON.stringify({ questions: [bad, ...q] }) };
+    const deps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, contents) };
+    const { result: quiz } = await settle(generateQuiz({ ...input(), decision }, deps));
+    expect(quiz.questions).toHaveLength(5);
+    expect(quiz.questions.some((item) => item.concept === "decision")).toBe(false);
+  });
+  it("DQ4: any failure mix still gives a valid quiz, and with every provider failing the questions are the no-decision structural quiz", async () => {
+    await fc.assert(
+      fc.asyncProperty(arbScripts, arbTimeouts, fc.constantFrom(...QUIZ_VARIANTS.map((v) => v.contents), decisionContents), async (scripts, t, contents) => {
+        const config = readChainConfig(envFor(scripts, timeoutEnv(t)));
+        const { result: quiz } = await settle(generateQuiz({ ...input(), decision }, { config, clientFactory: fakeFactory(scripts, contents) }));
+        const ids = quiz.questions.map((item) => item.id);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(quiz.questions.length).toBeLessThanOrEqual(5);
+        for (const item of quiz.questions) expect(QuizItemSchema.safeParse(item).success).toBe(true);
+        expect(() => scoreQuiz(quiz.questions, [])).not.toThrow();
+        if (quiz.servedBy === "structural") {
+          expect(quiz.questions.some((item) => item.concept === "decision")).toBe(false);
+        }
+      }),
+      { numRuns: 100 },
+    );
+  });
+  it("DQ4: with every provider failing the questions equal the quiz without a decision", async () => {
+    const scripts: Scripts = { gemini: { kind: "http-429", delayMs: 1 }, nvidia: { kind: "bad-json", delayMs: 1 }, openrouter: { kind: "semantic-fail", delayMs: 1 } };
+    const run = async (extra: { decision?: DecisionEntry }) => {
+      const deps = { config: readChainConfig(envFor(scripts)), clientFactory: fakeFactory(scripts, decisionContents) };
+      return (await settle(generateQuiz({ ...input(), ...extra }, deps))).result;
+    };
+    const withDecision = await run({ decision });
+    const without = await run({});
+    expect(withDecision.servedBy).toBe("structural");
+    expect(withDecision.questions).toEqual(without.questions);
   });
 });

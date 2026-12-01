@@ -39,6 +39,7 @@ describe("postQuiz", () => {
     expect(path).toBe("/api/quiz");
     expect(init).toMatchObject({ method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store", headers: { "Content-Type": "application/json" } });
     expect(JSON.parse(String(init?.body))).toEqual({ files: FILES, seed: 3, attempt: 1 });
+    expect(Object.keys(JSON.parse(String(init?.body)))).not.toContain("decision"); // the web app has no DECISIONS.md (Task 13)
   });
 
   it("X11: does not send a body over 102 400 bytes", async () => {
