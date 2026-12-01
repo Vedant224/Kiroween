@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "seance": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "seance-cli@0.1.0", "mcp"]
+    }
+  }
+}

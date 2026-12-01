@@ -14,7 +14,7 @@ Seance gives a project rules for AI agents and this self-updating PROJECT.md, th
 | Quiz on the latest change | `seance quiz` | done (manual terminal check pending) |
 | SM-2 review of missed concepts | `seance review` | done (manual terminal check pending) |
 | Decision log (`DECISIONS.md`: agent rule + template, sync warning, 1 quiz question on the latest decision) | `seance init` / `sync` / `quiz` | done |
-| MCP server for Kiro | `seance mcp` | planned |
+| MCP server for Kiro (5 tools) + Seance power | `seance mcp`, `packages/power/` | done (IDE/CLI check and `.kiro/settings/mcp.json` pending, user) |
 | Hosted API (`/api/structure`, `/api/quiz`, `/api/grade`) | Netlify Functions; `seance quiz` with `SEANCE_API_URL` | done (`netlify dev` check pending) |
 | Web app (Summon, Structure map, Quiz, Results, Review, Project) | `apps/web` (Vite + React), `netlify dev` locally | done (browser check pending) |
 
@@ -31,7 +31,7 @@ Seance gives a project rules for AI agents and this self-updating PROJECT.md, th
 | 8 | Hosted backend (Netlify Functions) | Sonnet 5.5 | done (Nov 30); `netlify dev` check pending (user) |
 | 9 | Web app | Sonnet 5.5 | done (Nov 30); browser check with `netlify dev` pending (user) |
 | 10 | Deploy (Netlify power) + npm publish | Sonnet 5.5 | next |
-| 11 | MCP server + Seance power | Opus 5.5 | planned |
+| 11 | MCP server + Seance power | Opus spec / Sonnet code | done (Dec 1; `.kiro/specs/mcp-server/`); `.kiro/settings/mcp.json` and IDE/CLI check pending (user) |
 | 12 | Dogfood, docs, submission | Sonnet / Haiku | planned |
 | 13 | Decision log (`DECISIONS.md`: init rule + template, sync warning, quiz decision question) | Opus spec / Sonnet code | done (Dec 1; task list in `.kiro/specs/seance-quiz/tasks.md` "Task 13") |
 
@@ -40,11 +40,11 @@ TypeScript (ESM), Node >=22.13, npm workspaces, vitest + fast-check, zod, @babel
 
 ## Folder structure
 ```
-.kiro/          steering/ agents/ hooks/ specs/ (settings/ from Task 11)
+.kiro/          steering/ agents/ hooks/ specs/ (settings/mcp.json: Vedant creates it by hand, see TEST_PLAN.md)
 packages/core/  pure logic + tests (incl. AI schemas, prompts, response checks)
 packages/ai/    AI provider chain, generateQuiz, gradeExplanation (network I/O)
-packages/cli/   CLI commands: `init`, `sync`, `quiz`, `review` (commander + inquirer, git via execFile, AI via @seance/ai); `mcp` comes in Task 11
-packages/power/ Kiro power (Task 11)
+packages/cli/   CLI commands: `init`, `sync`, `quiz`, `review`, `mcp` (commander + inquirer, git via execFile, AI via @seance/ai, MCP via @modelcontextprotocol/sdk stdio)
+packages/power/ Kiro power: plugin.json, mcp.json, skills/quiz-me/SKILL.md, dev.kiro/INSTRUCTIONS.md
 apps/web/       src/ (React app: screens/, components/ui/ hand-written shadcn-style, lib/ pure logic + tests, demo/), netlify/functions + netlify/lib (API), scripts/check-bundle.mjs
 scripts/        hook helpers (log-usage.mjs)
 docs/           KIRO_USAGE.md, usage-log.md
@@ -91,6 +91,8 @@ docs/           KIRO_USAGE.md, usage-log.md
 
 - Decision log (Task 13, Dec 1, spec items marked "(added Dec 1: decision log)" in seance-init, seance-sync, seance-quiz, ai-chain, hosted-api; defaults taken while Vedant was away, listed in `TEST_PLAN.md`): `init` adds one bullet to the generated `seance-project.md` steering (and so the AGENTS.md block) and creates `DECISIONS.md` create-only (no manifest record, like PROJECT.md). Entry format: `## YYYY-MM-DD Task <id>: <title>` + six bullets `Built`, `Stuck`, `Options`, `Chose`, `Why`, `Open questions` (`none` when empty); parser `parseDecisionLog` in `core/decision-log.ts` (never throws, skips comments and fences, caps 256 KB / last 200 entries / 1,000 chars per field / 4,096 chars of prompt text). "Latest" = last in the file. `sync` stores `decisionLog` (count + latest heading hash) at the top level of `.seance/state.json` and prints a warning when neither changed; never on a first/baseline sync, never changes the exit code; a missing file prints a hint. `quiz`: AI-only (local chain or hosted `decision` field, max 4,096 chars, re-parsed on the server); one decision MCQ gets a reserved slot and replaces one code MCQ (total 5); kept only if the correct choice shares at least half its key terms with Chose/Why and no other choice does. Offline and no-key runs never read the file. The send notice and the hosted consent question name `DECISIONS.md`; agent notes can contain secrets, so the README must say this text is sent too. Known limits: an unclosed fence or `<!--` hides later entries; renaming the latest heading counts as a new entry (seance-init open questions 60-65).
 - This repo keeps its own `DECISIONS.md` (Tasks 1-9 backfilled from `docs/KIRO_USAGE.md`); `structure.md` steering says to add an entry after each task.
+- MCP server (Task 11, spec `.kiro/specs/mcp-server/`; defaults taken while Vedant was away, listed in `TEST_PLAN.md`): `seance mcp [--dir]`, stdio only, `@modelcontextprotocol/sdk` 1.32.2 with `maxToolInputElements: 64`. Tools: `get_project_context` (PROJECT.md, max 32 KB, + structure summary), `get_due_reviews` (max 20, read-only; review stays in the CLI), `get_decisions` (latest 3, max 10), `start_quiz`, `submit_answer`. No network: quizzes are structural (source `offline`); explain answers use keyword grading. Answers stay on the server; questions get opaque ids `q1..qN` (after review: the old ids contained the correct answer). Max 4 sessions in memory, 60 min idle; the state is written once when a quiz ends (read again, `saveWithRetry`); an unfinished quiz saves nothing. Only the transport writes to stdout. Every result is one JSON text item, max 64 KB, through `toPlainText`. `init` writes no `mcp.json` in user projects (tip line instead); the generated `seance-tutor` lists `@seance` and `@power-seance-seance` with `includePowers: true`.
+- Dependency exception (Task 11, Dec 1): `@modelcontextprotocol/sdk` 1.32.2 (Oct 23) pulled in 4 packages under 7 days old. `hono` 4.13.21, `ip-address` 10.7.6 and `jose` 6.2.18 are pinned older with `overrides`; `cross-spawn` is pinned to **7.1.2 (2 days old)** because every older 7.x has the critical Windows command injection GHSA-ghv9-86vm-4v8m (fixed in 7.1.0), so `npm audit` is clean only with it. The SDK uses cross-spawn only in its stdio client, which the server does not run. Overrides do not apply to users installing the published CLI. Agents cannot write `.kiro/settings/` (Kiro permission rule), so this repo's `.kiro/settings/mcp.json` must be created by hand (content in `TEST_PLAN.md`); `mcp-settings.test.ts` skips until then.
 
 <!-- seance:auto:start -->
 _Auto section: filled by `seance sync` once Task 6 is done._

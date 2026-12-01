@@ -124,6 +124,7 @@ describe("runInit: a fresh folder", () => {
     expect(tree).toMatchSnapshot();
     expect(text).toContain("Checklist 100%");
     expect(text).toContain("Commit `.kiro/`");
+    expect(text).toContain(`For the tutor's tools, install the Seance power or add "seance mcp" to .kiro/settings/mcp.json.`);
   });
 
   it("reports unchanged for every file on a second run and leaves every byte as it was", async () => {
@@ -132,7 +133,7 @@ describe("runInit: a fresh folder", () => {
     const before = await readTree(dir);
     const second = await run(dir);
     expect(second.code).toBe(0);
-    const fileLines = second.lines.filter((line) => line.startsWith("  ") && !line.startsWith("  Commit") && !line.startsWith("  The sync"));
+    const fileLines = second.lines.filter((line) => line.startsWith("  ") && !line.startsWith("  Commit") && !line.startsWith("  The sync") && !line.startsWith("  For the tutor"));
     expect(fileLines).toHaveLength(12);
     for (const line of fileLines) expect(line.trim().startsWith("unchanged")).toBe(true);
     expect(await readTree(dir)).toEqual(before);

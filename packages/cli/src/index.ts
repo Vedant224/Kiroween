@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// Entry point of the `seance` command: builds the commander program and wires `init`, `sync`, `quiz` and `review` to the real terminal.
-// A later task adds `mcp` here, one file per command in ./commands.
+// Entry point of the `seance` command: builds the commander program and wires `init`, `sync`, `quiz`, `review` and `mcp` to the real terminal.
+// One file per command in ./commands. `mcp` writes only protocol messages to stdout and its log lines to stderr.
+import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Command } from "commander";
 import { runInit, type InitOptions } from "./commands/init.js";
+import { runMcp, type McpOptions } from "./commands/mcp.js";
 import { runQuiz, type QuizOptions } from "./commands/quiz.js";
 import { runReview, type ReviewOptions } from "./commands/review.js";
 import { runSync, type SyncOptions } from "./commands/sync.js";
@@ -86,6 +88,19 @@ async function main(): Promise<void> {
         isTTY: process.stdin.isTTY === true,
         now: () => new Date(),
         env: process.env,
+      });
+    });
+  program
+    .command("mcp")
+    .description("Serve the Seance tools to an AI agent over MCP (stdio)")
+    .option("--dir <path>", "project folder (default: the current folder)")
+    .action(async (options: McpOptions) => {
+      process.exitCode = await runMcp(options, {
+        cwd: process.cwd(),
+        err: (line) => process.stderr.write(`${line}\n`),
+        now: () => new Date(),
+        randomId: () => `mq_${randomBytes(8).toString("hex")}`,
+        version,
       });
     });
   await program.parseAsync(process.argv);

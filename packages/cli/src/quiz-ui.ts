@@ -24,14 +24,9 @@ export function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
 }
 
-/**
- * True for a path that stays inside the project: POSIX separators, no `..` or `.` segment, no empty segment, not absolute,
- * no drive letter or NUL. Paths come from `.seance/state.json` or git, so they are checked before a file is read and sent to a provider.
- */
-export function isSafeRelativePath(path: string): boolean {
-  if (path === "" || path.includes("\\") || path.includes(":") || path.includes("\0")) return false;
-  return path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
-}
+// Moved to @seance/core in Task 11 (the MCP views use it too); re-exported so the CLI imports stay the same.
+// Paths come from `.seance/state.json` or git, so they are checked before a file is read and sent to a provider.
+export { isSafeRelativePath } from "@seance/core";
 
 export interface AskContext {
   prompter: Prompter;

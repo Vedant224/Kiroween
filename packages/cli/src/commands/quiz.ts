@@ -4,8 +4,6 @@
 import { resolve } from "node:path";
 import { readChainConfig, type ClientFactory } from "@seance/ai";
 import {
-  MAP_LIMITS,
-  QuizItemSchema,
   STATE_PATH,
   answerChoice,
   answerGraded,
@@ -19,8 +17,6 @@ import {
   formatQuizResult,
   isComplete,
   parseApiUrl,
-  parseNulPaths,
-  pickQuizFiles,
   pickQuizSource,
   quizSeed,
   readProgress,
@@ -28,15 +24,16 @@ import {
   startSession,
   toPlainText,
 } from "@seance/core";
-import type { DecisionEntry, QuizApply, QuizItem, QuizSession, SourceFile, StructureMap } from "@seance/core";
+import type { DecisionEntry, QuizApply, QuizItem, QuizSession } from "@seance/core";
 import { createGitRunner, type GitRunner } from "../git.js";
 import { DEFAULT_API_URL, createHostedApi, type HostedApi } from "../hosted-api.js";
 import { askSendCode } from "../hosted-consent.js";
-import { errorCode, readExisting, resolveRoot, type WriteOps } from "../init-fs.js";
+import { errorCode, resolveRoot, type WriteOps } from "../init-fs.js";
 import { PromptCancelled, type Prompter } from "../prompter.js";
 import { createBackend } from "../quiz-backend.js";
 import { readDecision, readGate, readState, saveWithRetry } from "../quiz-io.js";
-import { askQuestion, isDirectory, isSafeRelativePath, localDate, plural } from "../quiz-ui.js";
+import { choosePaths, readMap, usable } from "../quiz-input.js";
+import { askQuestion, isDirectory, localDate, plural } from "../quiz-ui.js";
 
 export interface QuizOptions {
   dir?: string;
@@ -55,22 +52,11 @@ export interface QuizDeps {
   fs?: Partial<WriteOps>; // tests only: make a write fail at a chosen step
 }
 
-const MAX_FILE_BYTES = 102_400;
-const MAX_SESSION_QUESTIONS = 10;
-
-/** Thrown after a line was printed, to leave the flow with an exit code. */
-class Stop extends Error {
-  constructor(readonly exitCode: number) {
-    super("stop");
-  }
-}
-
 /** Runs `seance quiz`. Returns the exit code and never calls `process.exit`. */
 export async function runQuiz(options: QuizOptions, deps: QuizDeps): Promise<number> {
   try {
     return await quizFlow(options, deps);
   } catch (error) {
-    if (error instanceof Stop) return error.exitCode;
     if (error instanceof PromptCancelled) {
       deps.out("quiz cancelled, nothing saved");
       return 130;
@@ -81,49 +67,6 @@ export async function runQuiz(options: QuizOptions, deps: QuizDeps): Promise<num
 
 function say(deps: QuizDeps, text: string): void {
   deps.out(`seance quiz: ${text}`);
-}
-
-/** The paths to quiz on: the pending quiz's files, else the JS/TS files git knows. Stops with a line when git cannot answer. */
-async function choosePaths(deps: QuizDeps, git: GitRunner, pendingFiles: readonly string[] | undefined): Promise<string[]> {
-  if (pendingFiles !== undefined) return pickQuizFiles(pendingFiles.filter(isSafeRelativePath));
-  const listed = await git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
-  if (!listed.ok) {
-    say(deps, "no pending quiz; run seance sync after a change");
-    throw new Stop(0);
-  }
-  return pickQuizFiles(parseNulPaths(listed.stdout).filter(isSafeRelativePath));
-}
-
-/** Reads the files (100 KB each and in total) and builds the structure map; a throw gives an empty map. */
-async function readMap(root: string, paths: readonly string[]): Promise<{ map: StructureMap; files: SourceFile[]; bytes: number }> {
-  const files: SourceFile[] = [];
-  let bytes = 0;
-  for (const path of paths) {
-    const read = await readExisting(root, path, MAX_FILE_BYTES);
-    if (read?.type !== "file") continue; // missing, too large, not UTF-8 or unsafe: skipped
-    const size = Buffer.byteLength(read.content);
-    if (bytes + size > MAP_LIMITS.maxTotalBytes) break;
-    bytes += size;
-    files.push({ path, content: read.content });
-  }
-  try {
-    return { map: buildStructureMap(files), files, bytes };
-  } catch {
-    return { map: { schemaVersion: 1, files: [] }, files: [], bytes: 0 };
-  }
-}
-
-/** Keeps the questions that pass the schema, with unique ids, at most 10. */
-function usable(questions: readonly QuizItem[]): QuizItem[] {
-  const seen = new Set<string>();
-  const kept: QuizItem[] = [];
-  for (const item of questions) {
-    if (seen.has(item.id) || !QuizItemSchema.safeParse(item).success) continue;
-    seen.add(item.id);
-    kept.push(item);
-    if (kept.length === MAX_SESSION_QUESTIONS) break;
-  }
-  return kept;
 }
 
 async function quizFlow(options: QuizOptions, deps: QuizDeps): Promise<number> {
@@ -149,7 +92,11 @@ async function quizFlow(options: QuizOptions, deps: QuizDeps): Promise<number> {
   }
   // 4-5. The files and the map.
   const pending = read.state.pendingQuiz;
-  const paths = await choosePaths(deps, deps.git ?? createGitRunner(root), pending?.files);
+  const paths = await choosePaths(deps.git ?? createGitRunner(root), pending?.files);
+  if (paths === undefined) {
+    say(deps, "no pending quiz; run seance sync after a change");
+    return 0;
+  }
   const { map, files, bytes } = await readMap(root, paths);
   const parsed = map.files.filter((file) => file.parsed).length;
   const stored = usable(pending?.questions ?? []);

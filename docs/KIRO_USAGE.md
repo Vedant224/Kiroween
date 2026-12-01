@@ -68,7 +68,10 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - **(Vedant):**
 
 ## 6. MCP
-- Planned: Seance's own MCP server (`get_project_context`, `get_due_reviews`, `start_quiz`, `submit_answer`), used while building Seance. _(Task 11)_
+- Task 11: Seance has its own MCP server, `seance mcp` (stdio). It gives Kiro five tools: `get_project_context` (PROJECT.md and a structure summary), `get_due_reviews`, `get_decisions` (latest `DECISIONS.md` entries), `start_quiz` and `submit_answer`. A Kiro chat can quiz the developer on the latest change one question at a time, and missed questions become the same SM-2 cards that `seance review` uses.
+- The answers never leave the server before the developer answers. The reviewer found that the first build's question ids (`async-pick:loadUser`) contained the correct answer, so the calling model could see it. Ids are now `q1..qN`, and a property test checks values, not only key names.
+- The spec's design cites kiro.dev for the `mcp.json` fields, the agent `tools` selectors (`@seance`, `@server/tool`) and the power format. The architect checked them before designing.
+- Kiro's own permission rules deny agent writes under `.kiro/settings/`, so this repo's registration file has to be created by hand (TEST_PLAN.md).
 - **(Vedant):**
 
 ## 7. Property-based testing
@@ -86,7 +89,8 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - **(Vedant):**
 
 ## 8. Kiro powers
-- Planned: Netlify power for deploy (Task 10); Seance packaged as its own power (Task 11).
+- Task 11: Seance is packaged as a power in `packages/power/`: `plugin.json`, an `mcp.json` that starts the published CLI's `mcp` command (pinned `npx -y <name>@<version>`, name fixed in Task 10), a `quiz-me` skill (call `start_quiz`, ask one question at a time, call `submit_answer`, report the score) and `dev.kiro/INSTRUCTIONS.md`. Kiro renames a power's server on install, so the generated `seance-tutor` agent lists both `@seance` and `@power-seance-seance`.
+- Planned: Netlify power for deploy (Task 10).
 - **(Vedant):**
 
 ## 9. Hand-written vs generated
@@ -216,6 +220,16 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - How it ran: Vedant was away and asked the orchestrator to take the recommended default for every decision; the defaults are listed under "Decisions to review" in `TEST_PLAN.md` and in the specs' open questions ("default taken, Vedant away").
 - Tests: 1,412 in the repo (core 931, ai 79, cli 231, web 171), with properties DL1-DL7 (parser never throws, render/parse round-trip, caps), DS1 (sync check) and DQ1-DQ4 (decision question checks).
 - Review (one round): the only blocker was the missing docs step. The should-fix: a decision question listed after 3 code MCQs was silently lost, because it counted against the MCQ cap. Fixed spec first (ai-chain 3.8, reserved slot) and checked by reverting the fix (the new test failed). Nits became known limits in the specs.
+
+### Task 11: MCP server + Seance power (Dec 1, spec `.kiro/specs/mcp-server/`, architect -> builder -> reviewer x2, unattended)
+- What was implemented:
+  - `seance mcp [--dir]`: an MCP server over stdio with five tools (`get_project_context`, `get_due_reviews`, `get_decisions`, `start_quiz`, `submit_answer`). It makes no network calls: quizzes are the structural questions from the code, and explain answers get keyword grading. When a quiz ends, missed questions become SM-2 cards in `.seance/state.json`, written once.
+  - Safety: strict zod inputs with caps and the SDK's `maxToolInputElements: 64`, plain-text output capped at 64 KB per result, fixed error messages, paths kept inside the project, and nothing but the transport on stdout.
+  - `packages/power/` (manifest, `mcp.json`, `quiz-me` skill, instructions); the `seance-tutor` agent from `init` now uses the tools.
+- Dependency check: `@modelcontextprotocol/sdk` 1.32.2 was 39 days old. Its 2026 advisories (memory exhaustion, cross-origin redirects, token audience, task sessions) were fixed in 1.32.0 and concern HTTP transports, not stdio. Of the 89 packages it pulled in, 4 were under 7 days old: `hono`, `ip-address` and `jose` were pinned older with `overrides`. `cross-spawn` 7.0.6 made `npm audit` report a critical Windows command injection (GHSA-ghv9-86vm-4v8m), so it stays on the fixed 7.1.2 (2 days old). That is an exception to the 7-day rule, listed for Vedant to review.
+- Tests: 1,511 passing in the repo (core 985 and cli about 276 after the fixes), with properties M1-M10 (no answer revealed before submission, output caps, input schemas, session caps). One stdio test spawns the built CLI and plays a full quiz through the SDK client.
+- Review: round 1 found one blocker (question ids contained the correct answer) and should-fix items: the missing `.kiro/settings/mcp.json`, the young `cross-spawn`, and a cap test that strict-schema rejection alone could pass. All were fixed spec first, and each fix was checked by reverting it. Round 2 checked only the fixes and said "OK to commit".
+- Pending (user): create `.kiro/settings/mcp.json` (agents may not write there), then the IDE chat and Kiro CLI checks in `TEST_PLAN.md`.
 
 ## Credit log
 Start: 3,995 credits (Nov 26). Checkpoints: Nov 27 >= 3,300, Nov 29 >= 2,400, Dec 1 >= 1,400, Dec 3 >= 600.

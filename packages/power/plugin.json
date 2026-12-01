@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "seance",
+  "version": "0.1.0",
+  "description": "Quizzes you on the code your AI agent just built, with spaced repetition for the concepts you miss. Gives the agent your PROJECT.md, due review cards and DECISIONS.md.",
+  "author": {
+    "name": "Vedant Hande"
+  },
+  "keywords": ["seance", "quiz me", "quiz", "spaced repetition", "review", "understand code", "project context"],
+  "license": "MIT"
+}

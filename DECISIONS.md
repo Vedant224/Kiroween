@@ -89,3 +89,10 @@ Format of an entry: a heading `## YYYY-MM-DD Task <id>: <title>`, then these six
 - Chose: Existing steering file, AI-only question, reserved slot that replaces one code MCQ.
 - Why: Fewer generated files, the structural fallback stays exactly as before, and the model's ordering no longer decides whether the question survives.
 - Open questions: All 11 defaults were taken while Vedant was away; see "Decisions to review" in TEST_PLAN.md.
+## 2026-12-01 Task 11: MCP server and Seance power
+- Built: `seance mcp` (stdio, @modelcontextprotocol/sdk 1.32.2) with five tools, pure session and view logic in core, handlers with injected deps, a stdio integration test, `packages/power/` and the `seance-tutor` agent wired to the tools.
+- Stuck: The first build's question ids contained the correct answer. Kiro's permission rules block agent writes to `.kiro/settings/`, so this repo's `mcp.json` could not be created. `cross-spawn` older than 7 days has a critical Windows advisory.
+- Options: For the server: AI questions or structural only; review through MCP or CLI only. For cross-spawn: 7.0.6 (old, vulnerable, audit fails), 7.1.2 (patched, 2 days old), or skip the job.
+- Chose: Structural questions with no network, review stays in the CLI, opaque ids `q1..qN`, cross-spawn 7.1.2 as a recorded exception, and `mcp.json` left for Vedant to create by hand.
+- Why: The calling agent is already an AI and the server stays offline and free. A known critical advisory outweighs the 7-day freshness rule, and the SDK uses cross-spawn only in its stdio client, which the server never runs.
+- Open questions: Keep the cross-spawn 7.1.2 exception? Create `.kiro/settings/mcp.json` (content in TEST_PLAN.md).

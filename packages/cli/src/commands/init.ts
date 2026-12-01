@@ -344,6 +344,9 @@ function printTips(deps: InitDeps, targets: readonly Target[], writes: PlannedWr
   if (targets.includes("kiro")) {
     deps.out("  The sync hook calls `seance sync`; install Seance in this project so `npx --no-install seance` finds it.");
   }
+  if (targets.includes("kiro")) {
+    deps.out(`  For the tutor's tools, install the Seance power or add "seance mcp" to .kiro/settings/mcp.json.`);
+  }
   if (writes.some((write) => write.action === "skip-edited")) {
     deps.out("  Delete a skipped file and re-run `seance init` to get the new version.");
   }

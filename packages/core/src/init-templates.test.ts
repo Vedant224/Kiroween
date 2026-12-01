@@ -7,6 +7,7 @@ import { CHECKLIST_IDS, InitAnswersSchema, cleanAnswerText, type ChecklistId, ty
 import { parseDecisionLog } from "./decision-log.js";
 import { DECISIONS_TEMPLATE, renderInitFiles, type RenderedUnit } from "./init-templates.js";
 import { AUTO_END, AUTO_START, RULES_END, RULES_START, findBlock } from "./markers.js";
+import { MCP_TOOL_NAMES } from "./mcp-tools.js";
 import type { InitSettings, SeanceConfig } from "./seance-config.js";
 import { arbAnswers, arbSettings } from "./test-support/arb-answers.js";
 
@@ -248,21 +249,34 @@ describe("hook files and the tutor agent (E8)", () => {
     expect(file.hooks[0]).toMatchObject({ trigger: "PreToolUse", matcher: "shell", action: { type: "command", command: "node .kiro/seance/dependency-guard.mjs" }, timeout: 10 });
   });
 
-  it("writes the tutor agent without a model, read-only, with the four tool names in the prompt", () => {
+  it("writes the tutor agent without a model, read-only, with the five tool names in the prompt", () => {
     const agent = json(".kiro/agents/seance-tutor.json") as Record<string, unknown>;
     expect(agent["name"]).toBe("seance-tutor");
     expect(agent).not.toHaveProperty("model");
-    expect(agent["tools"]).toEqual(["read", "@seance"]);
+    expect(agent["tools"]).toEqual(["read", "@seance", "@power-seance-seance"]);
+    expect(agent["includePowers"]).toBe(true);
     expect(agent["includeMcpJson"]).toBe(true);
     expect(agent["resources"]).toEqual(["file://PROJECT.md"]);
     expect(agent["permissions"]).toEqual({ rules: [{ capability: "fs_write", match: ["**"], effect: "deny" }] });
     expect(typeof agent["welcomeMessage"]).toBe("string");
     const prompt = agent["prompt"] as string;
-    for (const text of ["get_project_context", "get_due_reviews", "start_quiz", "submit_answer", "todo-app", "a beginner developer", "seance quiz", "seance review", "PROJECT.md", "one question at a time"]) {
+    for (const text of ["get_project_context", "get_due_reviews", "get_decisions", "start_quiz", "submit_answer", "todo-app", "a beginner developer", "seance quiz", "seance review", "PROJECT.md", "one question at a time"]) {
       expect(prompt, text).toContain(text);
     }
   });
 
+  it("names only real MCP tools in the prompt, and all five of them", () => {
+    const agent = json(".kiro/agents/seance-tutor.json") as Record<string, unknown>;
+    const named = new Set((agent["prompt"] as string).match(/\b(?:get|start|submit)_[a-z_]+\b/g) ?? []);
+    expect([...named].sort()).toEqual([...MCP_TOOL_NAMES].sort());
+  });
+  it("tells the tutor the quiz flow: ask one question at a time, pass answers unchanged, reveal nothing early", () => {
+    const agent = json(".kiro/agents/seance-tutor.json") as Record<string, unknown>;
+    const prompt = agent["prompt"] as string;
+    for (const text of ["call start_quiz", "unchanged", "never reveal one before submit_answer returns it", "report the score", "seance review"]) {
+      expect(prompt.toLowerCase(), text).toContain(text.toLowerCase());
+    }
+  });
   it("keeps a hostile project name inside the JSON string", () => {
     const hostile = cleanAnswerText('x", "model": "evil', 80);
     const agent = JSON.parse(textOf(unitAt(renderInitFiles(answersOf({ ...FULL, projectName: hostile }), BOTH), ".kiro/agents/seance-tutor.json"))) as Record<string, unknown>;

@@ -167,3 +167,24 @@ export {
   renderDecisionEntry,
 } from "./decision-log.js";
 export type { DecisionCompare, DecisionEntry, DecisionField, DecisionLog, DecisionLogState, DecisionRead } from "./decision-log.js";
+// Task 11 (MCP server): limits, tool names, input schemas, fixed errors, quiz sessions and the three read-only views.
+export {
+  EmptyInputSchema,
+  GetDecisionsInputSchema,
+  MCP_ERRORS,
+  MCP_INPUT_SCHEMAS,
+  MCP_LIMITS,
+  MCP_TOOL_NAMES,
+  QUIZ_ID_PATTERN,
+  SubmitAnswerInputSchema,
+  capJsonText,
+  fitList,
+  isSafeRelativePath,
+  mcpError,
+  replyFromJson,
+  toolText,
+} from "./mcp-tools.js";
+export type { McpErrorCode, McpToolName, ToolReply } from "./mcp-tools.js";
+export { emptyStore, findQuiz, openQuiz, pruneStore, publicQuestion, shownQuestionId, submitAnswer } from "./mcp-quiz.js";
+export type { McpQuiz, McpQuizStore, PublicQuestion, Reveal, SubmitInput, SubmitResult } from "./mcp-quiz.js";
+export { decisionsView, dueReviewsView, projectContextView } from "./mcp-views.js";
