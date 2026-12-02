@@ -8,4 +8,4 @@ const deps = realDeps("structure");
 export default (req: Request, context: NetlifyContext): Promise<Response> => handleStructure(req, context, deps);
 
 // A literal object: Netlify reads it statically at deploy.
-export const config = { path: "/api/structure" } satisfies FunctionConfig;
+export const config: FunctionConfig = { path: "/api/structure" };

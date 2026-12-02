@@ -8,4 +8,4 @@ const deps = realDeps("quiz");
 export default (req: Request, context: NetlifyContext): Promise<Response> => handleQuiz(req, context, deps);
 
 // A literal object: Netlify reads it statically at deploy.
-export const config = { path: "/api/quiz", rateLimit: { windowLimit: 6, windowSize: 60, aggregateBy: ["ip", "domain"] } } satisfies FunctionConfig;
+export const config: FunctionConfig = { path: "/api/quiz", rateLimit: { windowLimit: 6, windowSize: 60, aggregateBy: ["ip", "domain"] } };

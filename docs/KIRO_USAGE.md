@@ -290,3 +290,5 @@ Start: 3,995 credits (Nov 26). Checkpoints: Nov 27 >= 3,300, Nov 29 >= 2,400, De
 | Dec 1 | 2,188 (1,812 used) | 12 | Task 12 (test plan, README, Devpost text, video script, KIRO_USAGE filled in) cost about 108 credits: three builder runs and one reviewer round |
 
 - Release prep (Dec 1): the agent session for npm prep stalled because Windows kept opening the packed `.tgz` in WinRAR. The orchestrator chat finished the pack check directly: the packed CLI installs cleanly in an empty project and `init`, `sync`, `review` and `mcp` work from it. Publishing and deploy wait for the user's logins.
+
+- Manual test (Dec 2): the web app showed 'Seance API is not available (HTTP 404)'. The functions worked at `/.netlify/functions/<name>` but not at `/api/<name>`: Netlify reads `config` by parsing the source and ignores the TypeScript `satisfies` form, so the routes and the per-IP rate limits were silently dropped. No unit test could see this, because the tests call the handlers directly. Fixed by using a type annotation, plus a test that checks the source form.
