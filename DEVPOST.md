@@ -7,7 +7,7 @@
 - Repo: https://github.com/Vedant224/Kiroween
 - Live demo: https://seance-kiroween.netlify.app
 - Video: TODO: video URL
-- npm: TODO: npm (`npx seance-cli init` after publish)
+- npm: https://www.npmjs.com/package/seance-cli (`npx seance-cli init`)
 
 ## Inspiration
 
@@ -21,7 +21,7 @@ Seance parses the files your AI just changed into a real structure map (imports,
 - `seance sync` runs after each Kiro task and updates `PROJECT.md` from the git diff (the hook calls `npx --no-install seance sync`, so it needs `seance-cli` installed; the IDE check is still pending). It warns when the agent wrote no decision-log entry.
 - `seance quiz` prints the structure map, then asks 5 questions. With AI, they include a "what if we change X?" question, an "explain it in your own words" question, and sometimes "why was X chosen?" from the latest decision. Without AI, the questions come from the map alone.
 - `seance review` replays missed questions on an SM-2 schedule.
-- `seance mcp` lets a Kiro chat run the quiz through the Seance power. TODO: not checked in the IDE yet, and the power starts `npx -y seance-cli@0.1.0 mcp`, so it works only after publish.
+- `seance mcp` lets a Kiro chat run the quiz through the Seance power. Tested in Kiro IDE: the `seance-tutor` agent ran a 5-question quiz through `start_quiz` and `submit_answer` and answered "what decisions were made?" from `DECISIONS.md`.
 - The web app does the same in a browser: paste a file or load the demo, see the map, take the quiz, see which AI provider wrote the questions.
 
 ## How we built it

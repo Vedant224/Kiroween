@@ -582,7 +582,7 @@ curl.exe -s -i "$live/api/structure"
 Expect `200` with `{"map":...}` for the first and `405` JSON for the GET (not the HTML page).
 - [ ] **LIVE-4.** In Netlify (Deploys > the deploy > Deploy log) the log lists the 2 rate-limit rules: quiz 6 per minute and grade 20 per minute (`/api/structure` has none, the free plan allows 2 rules).
 - [ ] **LIVE-5.** (`DEFAULT_API_URL` has been set since Dec 2.) In a window with no `SEANCE_API_URL` and no keys, `seance quiz` shows the consent menu with the live host.
-- [ ] **POST-1. `TODO: after publish`.** In an empty temp folder: `npx -y seance-cli@0.1.0 --version` prints `0.1.0`.
+- [x] **POST-1. Done Dec 2 (`0.1.0` published, `npx -y seance-cli@0.1.0 --version` prints `0.1.0`).** In an empty temp folder: `npx -y seance-cli@0.1.0 --version` prints `0.1.0`.
 - [ ] **POST-2. `TODO: after publish`.** In a fresh scratch project: `npm install --save-dev seance-cli`, then `npx seance init --yes`. In Kiro, run a spec task: the unmodified `Seance sync` hook (`npx --no-install seance sync`) updates PROJECT.md. `npx seance quiz --offline` runs.
 - [ ] **POST-3. `TODO: after publish`.** MCP-8 and MCP-9 (the power starts its server through `npx -y seance-cli@0.1.0 mcp`).
 

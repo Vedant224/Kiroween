@@ -5,7 +5,7 @@ Seance quizzes you on the code your AI agent just built. It parses the changed f
 Built for Kiroween 2026 (Frankenstein category): a terminal tool, a compiler's parser, a 1987 flashcard algorithm (SM-2, from SuperMemo) and an AI agent, stitched together so AI can write your code without you losing track of it.
 
 - Live demo: https://seance-kiroween.netlify.app
-- npm: `npx seance-cli init` (TODO: after publish; until then, run the CLI from a clone, see below)
+- npm: https://www.npmjs.com/package/seance-cli (`npm install --save-dev seance-cli`, then `npx seance init`)
 - Video: TODO: video URL
 
 ## The problem
@@ -23,7 +23,7 @@ CLI commands (`seance <command> --help` lists the flags):
 | Command | What it does |
 |---|---|
 | `seance init` | Asks a short checklist, then writes AI rules (Kiro steering and `AGENTS.md`), `PROJECT.md`, `DECISIONS.md`, two Kiro hooks, a dependency guard script, a `seance-tutor` agent and `.seance/config.json`. It never overwrites a file you edited. |
-| `seance sync` | Updates the auto section of `PROJECT.md` (latest-change table and the last 10 changelog lines) from the git diff and saves a quiz on the changed files. A Kiro `PostTaskExec` hook runs it after each spec task. The generated hook runs `npx --no-install seance sync`, so until `seance-cli` is installed in the project (TODO: after publish), edit the hook to call `node <clone>/packages/cli/dist/index.js sync`. The hook has not been checked in the IDE yet. |
+| `seance sync` | Updates the auto section of `PROJECT.md` (latest-change table and the last 10 changelog lines) from the git diff and saves a quiz on the changed files. A Kiro `PostTaskExec` hook runs it after each spec task. The generated hook runs `npx --no-install seance sync`, so install `seance-cli` in the project (`npm install --save-dev seance-cli`). |
 | `seance quiz` | Prints the structure map summary, then asks 5 questions about the latest change. Misses become review cards. A strict gate below the pass mark exits 1. |
 | `seance review` | Walks the cards that are due today (up to 20) and reschedules each one with SM-2. |
 | `seance mcp` | An MCP server over stdio with five tools: `get_project_context`, `get_due_reviews`, `get_decisions`, `start_quiz`, `submit_answer`. |
@@ -34,7 +34,7 @@ CLI commands (`seance <command> --help` lists the flags):
 
 **Web app** (`apps/web`): Summon (paste one JS/TS file or load the demo project), Structure map (shown before the quiz), "The spirits ask..." (the quiz), Results (score, gate, which AI provider made the questions, and "Banish doubts" to retake with reshuffled choices), Review (SM-2 cards in localStorage) and Project (the demo PROJECT.md).
 
-**Kiro power** (`packages/power`): the MCP server plus a `quiz-me` skill, so a Kiro chat can quiz you one question at a time. To get a quiz in Kiro chat, pick the `seance-tutor` agent in the agent selector before asking for a quiz: as a sub-agent it cannot continue a conversation. The power starts its server with `npx -y seance-cli@0.1.0 mcp`, so it works only after publish (TODO: after publish).
+**Kiro power** (`packages/power`): the MCP server plus a `quiz-me` skill, so a Kiro chat can quiz you one question at a time. To get a quiz in Kiro chat, pick the `seance-tutor` agent in the agent selector before asking for a quiz: as a sub-agent it cannot continue a conversation. The power starts its server with `npx -y seance-cli@0.1.0 mcp`. You can also add `seance mcp` to `.kiro/settings/mcp.json` yourself (see `TEST_PLAN.md`, MCP-4).
 
 ## Run locally
 
