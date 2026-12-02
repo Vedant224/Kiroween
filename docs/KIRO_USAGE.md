@@ -304,6 +304,7 @@ Start: 3,995 credits (Nov 26). Checkpoints: Nov 27 >= 3,300, Nov 29 >= 2,400, De
 | Nov 30 | 2,660 (1,340 used) | 9 | Task 9 (web app) cost about 139 credits: package checks, spec, build, one review round with no blocker, fixes. Dec 1 checkpoint (>= 1,400 left) is safe |
 | Dec 1 | 2,296 (1,704 used) | 13, 11, 10 prep | One unattended session did the decision log (Task 13) and Task 11 (MCP + power), then stalled on the npm pack check (WinRAR kept opening the .tgz): about 325 credits. The orchestrator chat finished the pack check for about 23 more. Dec 1 checkpoint (>= 1,400 left) is safe |
 | Dec 1 | 2,188 (1,812 used) | 12 | Task 12 (test plan, README, Devpost text, video script, KIRO_USAGE filled in) cost about 108 credits: three builder runs and one reviewer round |
+| Dec 2 | 1,829 (2,171 used) | Testing, fixes, deploy, publish | About 359 credits: manual-test fix batch (MCP off-by-one, duplicate questions, built-in names as choices, import question, blank answers), the Netlify 404 and Windows-junction 502 fixes, "Practice now", the live API default, the npm `bin` fix and publish, and docs. Dec 3 reserve (>= 600 left) is safe |
 
 - Release prep (Dec 1): the agent session for npm prep stalled because Windows kept opening the packed `.tgz` in WinRAR. The orchestrator chat finished the pack check directly: the packed CLI installs cleanly in an empty project and `init`, `sync`, `review` and `mcp` work from it. Publishing and deploy wait for the user's logins.
 
@@ -312,3 +313,23 @@ Start: 3,995 credits (Nov 26). Checkpoints: Nov 27 >= 3,300, Nov 29 >= 2,400, De
 - npm publish (Dec 2): the first `npm publish` warned `bin[seance] script name dist/index.js was invalid and removed`. npm 11 rewrites `./dist/index.js` to `dist/index.js` during publish and drops the bin entry it had to change, so the package would have had no `seance` command. Installing the packed file never showed this, because only `publish` runs that rewrite. The publish was cancelled before upload, the bin path changed to `dist/index.js`, and the dry run is now clean.
 
 - Published (Dec 2): `seance-cli@0.1.0` is on npm (https://www.npmjs.com/package/seance-cli). For a new package name npm first showed a `0.0.0-stage` placeholder; `0.1.0` appeared a few minutes later, and `npx -y seance-cli@0.1.0 --version` from an empty folder printed `0.1.0`.
+
+### Final summary (Dec 2)
+
+- **Total used:** 2,171 of 3,995 credits (54%). 1,824 left at the end, so the budget held with a large margin.
+- **Model:** the orchestrator chat ran on Claude Opus 5.5 with high reasoning effort for the whole project, including planning, product decisions, dispatching agents, verification, commits, deploy and publish. The `architect`, `builder` and `reviewer` sub-agents are pinned in `.kiro/agents/` (Opus 5.5 for the architect, Sonnet 5.5 for builder and reviewer); whether Kiro actually ran each sub-agent on its pinned model was not verified. The cheaper-model fallback in `model-budget.md` was never needed, because no checkpoint was missed.
+
+| Phase | Credits (about) | Share |
+|---|---|---|
+| Planning and Task 1 (repo setup) | 51 | 2% |
+| Tasks 2-4 (review engine, structure map, AI chain) | 346 | 16% |
+| Task 5 (`seance init`, incl. the 3-hour review loop) | 403 | 19% |
+| Tasks 6-9 (sync, quiz/review, hosted API, web app) | 540 | 25% |
+| Decision log, Task 11 (MCP + power), Task 10 prep | 364 | 17% |
+| Task 12 (test plan, README, Devpost text, video script) | 108 | 5% |
+| Manual-test fixes, deploy, publish | 359 | 17% |
+| **Total** | **2,171** | **100%** |
+
+- **What cost the most:** review and fix rounds. Task 5 alone used about 400 credits in one unattended session that looped on the dependency guard. After the steering rule "at most 2 review rounds, stop past about 150 credits" was added, Tasks 6-9 averaged about 135 credits each.
+- **What saved the most:** a fresh chat per task (each new session read PROJECT.md and tasks.md instead of the old conversation), short always-on steering (47 lines), and zero-credit command hooks (`log-usage`, `test-core-on-save`).
+- **What credits could not replace:** the manual test pass. It found the MCP answer shift, the `/api/*` 404, the Windows-junction 502 and the npm `bin` drop, none of which 1,600 automated tests caught.
