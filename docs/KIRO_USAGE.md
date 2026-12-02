@@ -25,7 +25,7 @@ Raw per-turn data comes from `docs/usage-log.md`, written by the `log-usage` Sto
 - **Crew:** not used so far.
 - How the work was split: Task 1 ran in a Vibe session. Tasks 2-4 and 6-9 ran from an IDE chat on Opus 5.5 that acted as an orchestrator and dispatched the custom agents as sub-agents. Task 5 ran in a fresh chat. Tasks 10 prep, 11 and 13 ran from an orchestrator chat with sub-agents while I was away, so the orchestrator took the recommended default for each decision; the defaults are listed in `TEST_PLAN.md`.
 - How they differed: nothing to compare yet, because only the IDE was used. If I try the CLI or Web before submitting, I add one line here.
-- **(Vedant):**
+- **(Vedant):** The most surprising thing about Kiro is how fast and accurately it works on its own after planning and spec mode. The best part is using a different session for the same project, which reduces token usage. That is possible mainly because of the tasks.md file, which breaks the work into tasks, so each new agent does not need to read the old code and can work on its own. It also found most errors on its own without my intervention; it got stuck only 2 times, which is very good compared to others. I started using Kiro in its early development and testing phase with early access, when the models were not great yet; this whole AI tooling is what helped me build a full project in a very short time and accurately.
 
 ## 2. Custom agents
 Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
@@ -44,7 +44,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
   - Task 6: the reviewer ran a copy of `node.exe` named `git.exe` in a temp folder and showed that `execFile("git", { cwd })` on Windows runs a `git.exe` planted in the repo root, so any cloned repo could run code through the sync hook. The builder's 69 tests had all passed. The fix (absolute git path from absolute `PATH` entries) was checked in a focused second round that only looked at the fixes.
   - Task 11: the reviewer found that the first MCP build put the correct answer inside the question id (`async-pick:loadUser`), so the calling model could read it. Ids became `q1..qN`. Round 2 checked only the fixes. In Task 13 it found a decision question that the MCQ cap silently dropped.
 - Not verified: whether each sub-agent really runs on the model pinned in its `model` field; the model ID strings were never checked against `/model`.
-- **(Vedant):**
+- **(Vedant):** This was my first time using workspace agents like builder and architect. Getting the agents in Kiro agent mode is the best thing: I set them up once at the start and did not have to copy and paste huge prompts every time.
 
 ## 3. Agent hooks
 | Hook | Trigger | What it automates |
@@ -59,7 +59,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
   - `test-core-on-save` runs the property tests on every save of a core file, so a broken rule shows up immediately.
   - `commit-after-task` only fires for spec tasks run with Kiro's task button. The tasks ran through sub-agents instead (Tasks 2-4 and later), so the commit rule was enforced by steering and the orchestrator. Every task still ended with a commit and push.
   - The dependency guard is the hook that shaped the process most: Task 5 took about 400 credits because every review round found a new way around it. That led to the 2-review-round limit in `structure.md`.
-- **(Vedant):**
+- **(Vedant):** The hook that saved me most trouble is "Commit and push after each spec task", because it updates the task status and writes KIRO_USAGE, so I can easily read and understand later what was done before. Test core on save was a huge addition: tests run as soon as a feature or task is done. If a problem is not caught early it grows, has to be debugged later and makes a huge mess.
 
 ## 4. Spec-driven development vs vibe coding
 - One spec per feature in `.kiro/specs/<feature>/` (10 specs: review-engine, structure-map, ai-chain, seance-init, seance-sync, seance-quiz, hosted-api, web-app, mcp-server, release), EARS requirements, PBT properties listed in design, and a `tasks.md` that the builder ticks off.
@@ -73,7 +73,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - Task 6: the spec's open question 18 (the first sync on a clean tree reports nothing) looked like a corner case to the builder. The reviewer showed that with a commit-before-hook workflow, which this repo uses, sync never recorded a baseline and so never reported anything. The fix went into requirement 3.6 before the code.
 - Task 13: the decision log changed five existing specs (`seance-init`, `seance-sync`, `seance-quiz`, `ai-chain`, `hosted-api`). Each addition is marked "(added Dec 1: decision log)" in the spec, so the feature can be traced from requirement to code. The review found a bug (a decision question dropped by the MCQ cap) that was a spec gap, so `ai-chain` 3.8 was changed first (reserved slot) and then the code.
 - Task 10 prep: the release spec (`.kiro/specs/release/`) fixed how the CLI is bundled (`bundleDependencies` plus a `prepack` copy of the private `core` and `ai` packages) before any packing, and listed 9 open questions with the default taken for each. The pack check then ran against that spec.
-- **(Vedant):**
+- **(Vedant):** Specs are one of the best features I have used. They help plan the project beforehand and clear up details early, so they do not cause problems later down the road. It is always good to know what the AI will be doing, so we can research beforehand and improve things before. It also helps plan time and budget, because knowing the plan always helps.
 
 ## 5. Steering docs
 - Always-on (under 60 lines total): `product.md`, `tech.md`, `structure.md`, `security.md`.
@@ -84,7 +84,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - Task 9: the always-on rule "avoid versions published in the last 7 days" led to Vite 8.3.8 instead of 8.4.0 (4 days old), @types/react 19.3.0 instead of 19.3.3, and a search that found Vite's critical dev-server advisory of Nov 10 (GHSA-p4f5-76q4-ffq7, fixed in 8.3.7), so the pinned version is a patched one and the spec forbids exposing the dev server. The same check ruled out jsdom 31, which needs a newer Node than this machine has, so the web tests run in node.
 - Task 11: the same rule met its limit. `@modelcontextprotocol/sdk` 1.32.2 pulled in 4 packages under 7 days old. Three (`hono`, `ip-address`, `jose`) were pinned older with `overrides`. The fourth, `cross-spawn`, could not be: every version older than 7.1.2 has a critical Windows command injection advisory (GHSA-ghv9-86vm-4v8m) and `npm audit` fails on it. So `cross-spawn` 7.1.2 (2 days old) is a recorded exception in `PROJECT.md`, and the steering rule stayed unchanged.
 - Steering also records my own working preferences as rules. "Commit and push after every task" and "fix every review finding now, not later" were added during the build after I asked for them, and every later session follows them.
-- **(Vedant):**
+- **(Vedant):** The security steering helps because the model does not take any decision that was not agreed before, and always checks a new package before installing it. Kiro also blocks certain terminal actions, like reading or uploading .env, even when I had given almost full access. Most IDEs or agents just do it, but Kiro never did. The model budget steering was also helpful: it let me use different models carefully, not overuse one, and finish the whole project within the budget.
 
 ## 6. MCP
 - Task 11: Seance has its own MCP server, `seance mcp` (stdio). It gives Kiro five tools: `get_project_context` (PROJECT.md and a structure summary), `get_due_reviews`, `get_decisions` (latest `DECISIONS.md` entries), `start_quiz` and `submit_answer`. A Kiro chat can quiz the developer on the latest change one question at a time, and missed questions become the same SM-2 cards that `seance review` uses.
@@ -92,7 +92,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - The spec's design cites kiro.dev for the `mcp.json` fields, the agent `tools` selectors (`@seance`, `@server/tool`) and the power format. The architect checked them before designing.
 - Kiro's own permission rules deny agent writes under `.kiro/settings/`, so this repo's registration file has to be created by hand (TEST_PLAN.md). It does not exist yet, so 3 tests in `mcp-settings.test.ts` are skipped.
 - What is verified and what is not: an automated stdio test spawns the built CLI and plays a full quiz through the SDK client, and the packed CLI answered `initialize` and listed 5 tools (release spec). Not yet done: a quiz inside a Kiro IDE chat or the Kiro CLI through `seance-tutor` (me, `TEST_PLAN.md`).
-- **(Vedant):**
+- **(Vedant):** After getting quizzed I noticed that was the thing I needed. Most of the time when writing code with AI we forget what was written and what was not. Coming back after some time and getting quizzed shows how much I really know about the project, so I can prepare beforehand for an interview or a review. Having the predefined rules integrated with the IDE, installed once at the start, is the best part.
 
 ## 7. Property-based testing
 - fast-check wired up in Task 1 (smoke property on the PROJECT.md marker check). `npm test` today runs 1,531 tests (3 skipped, see section 6).
@@ -108,7 +108,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - Task 13: DL1-DL7 on the `DECISIONS.md` parser (never throws on any string, a rendered entry parses back to itself, caps hold), DS1 on the sync check and DQ1-DQ4 on the decision-question checks.
 - Task 11: M1-M10 on the MCP tools (no answer revealed before submission, output caps, input schemas, session caps). A property test checks values, not only key names, after the reviewer found the answer inside a question id.
 - Pattern across tasks: the properties passed on the first run almost every time, so the useful check was to break the code on purpose (mutation) and see a property fail. The bugs that mattered (planted `git.exe`, answer in the id, dropped decision question) were found by the reviewer with real commands, not by properties. The clear finds by PBT itself were P6 in Task 5 (normalising a BOM or CRLF text twice differed from once) and P10 in Task 4 (a spec gap: a key point made only of stop words).
-- **(Vedant):**
+- **(Vedant):** Physical testing is important. AI and humans are good at different things, and using both is the best solution. My own manual test found bugs that more than 1,500 automated tests missed.
 
 ## 8. Kiro powers
 - Task 11: Seance is packaged as a power in `packages/power/`: `plugin.json`, an `mcp.json` that starts the published CLI's `mcp` command (pinned `npx -y <name>@<version>`, name fixed in Task 10), a `quiz-me` skill (call `start_quiz`, ask one question at a time, call `submit_answer`, report the score) and `dev.kiro/INSTRUCTIONS.md`. Kiro renames a power's server on install, so the generated `seance-tutor` agent lists both `@seance` and `@power-seance-seance`.
@@ -123,7 +123,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - Tasks 10 prep, 11 and 13: specs and code were generated by the agents, and the product decisions were taken by the orchestrator as the recommended default while I was away. I approved the decision-log feature itself on Dec 1 (it is in the brief). The defaults are listed in `TEST_PLAN.md` for me to review.
 - Task 12 docs (README, `packages/cli/README.md`, Devpost text, video script, this file): written by the `builder` agent from an IDE orchestrator chat, every claim checked against the code. Not Kiro Web. The social post and the blog are mine to write. I also do the recording.
 - By hand: the product decisions named above. Still mine to do: `.kiro/settings/mcp.json` (agents may not write there), the manual checks in `TEST_PLAN.md`, the deploy and the npm publish. Everything else in the repo, including the first drafts of this file, was generated.
-- **(Vedant):**
+- **(Vedant):** Never let an agent with 1-2 tasks run on its own for more than half an hour. The tasks are broken into small parts, so they should not take that long. And never leave it unattended: I left, came back, and read the same log 2-3 times, and that is how I knew it was in a loop.
 
 ## Task log
 ### Task 1: Repo foundation (Nov 26, Vibe session, Sonnet 5.5)
