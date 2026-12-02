@@ -46,7 +46,7 @@ export function formatMapSummary(map: StructureMap): string[] {
   }
   const parsed = files.filter((file) => file.parsed).length;
   const lines = [
-    `Structure map: ${files.length} ${plural(files.length, "file", "files")} (${parsed} parsed), ${exportCount} exports, ${functionCount} functions, ${classCount} classes`,
+    `Structure map: ${files.length} ${plural(files.length, "file", "files")} (${parsed} parsed), ${exportCount} ${plural(exportCount, "export", "exports")}, ${functionCount} ${plural(functionCount, "function", "functions")}, ${classCount} ${plural(classCount, "class", "classes")}`,
     ...files.slice(0, MAX_SUMMARY_FILES).map(fileLine),
   ];
   if (files.length > MAX_SUMMARY_FILES) {

@@ -433,8 +433,8 @@ The last command must print a match (a pending quiz exists). If it prints nothin
 - [ ] **MCP-6. Quiz through the tools.** Ask: `quiz me on the latest change`.
 Expect, in order:
 1. The agent calls `start_quiz`. The result is one JSON object with `quizId` (`mq_` plus 16 hex characters), `questionCount`, `summary` (the structure map lines), the first `question` (id `q1`, prompt, 4 choices; no answer in it) and `how`.
-2. The agent asks one question at a time, numbering choices from 0, and waits for you.
-3. For each answer it calls `submit_answer` with `questionId` and `choiceIndex`. The result says whether you were right and shows the correct answer, plus the next question (`q2`, ...).
+2. The agent asks one question at a time, showing the choices with the numbers the tool gives (from 1), and waits for you.
+3. For each answer it calls `submit_answer` with `questionId` and `choiceNumber` (the number you saw, from 1) or `choiceText`. Pick `seance-tutor` in the agent selector first. Answer number 4 of 4 on one question and check the result marks the 4th choice (changed Dec 2 after manual test). The result says whether you were right and shows the correct answer, plus the next question (`q2`, ...).
 4. After the last answer the result has a `final` object: `score`, `passMark` (70), `gateLine`, `missedConcepts`, `cardsAdded`, `firstReview`, `saved: true`.
 5. The agent reports the score and calls `get_due_reviews`.
 The agent must not reveal an answer before `submit_answer` returns it, and must not write code (the agent is read-only).

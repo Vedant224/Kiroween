@@ -50,7 +50,7 @@ export function assembleQuiz(reply: QuizResponse | null, map: StructureMap, opti
   const questions =
     fromReply.length >= QUIZ_SIZE
       ? fromReply.slice(0, QUIZ_SIZE)
-      : validUnique(fillQuiz(fromReply, generateStructuralQuestions(map, { count: QUIZ_SIZE, seed: options.seed, attempt: options.attempt }))).slice(0, QUIZ_SIZE);
+      : validUnique(fillQuiz(fromReply, generateStructuralQuestions(map, { count: QUIZ_SIZE * 2, seed: options.seed, attempt: options.attempt }))).slice(0, QUIZ_SIZE);
   const assembled: AssembledQuiz = { questions, servedBy: reply.servedBy, local: false };
   if (reply.model !== undefined) assembled.model = reply.model;
   return assembled;

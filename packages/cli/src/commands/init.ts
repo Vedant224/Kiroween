@@ -346,6 +346,7 @@ function printTips(deps: InitDeps, targets: readonly Target[], writes: PlannedWr
   }
   if (targets.includes("kiro")) {
     deps.out(`  For the tutor's tools, install the Seance power or add "seance mcp" to .kiro/settings/mcp.json.`);
+    deps.out("  To get a quiz in Kiro, pick `seance-tutor` in the agent selector first, then ask for a quiz: as a sub-agent it cannot continue a conversation.");
   }
   if (writes.some((write) => write.action === "skip-edited")) {
     deps.out("  Delete a skipped file and re-run `seance init` to get the new version.");

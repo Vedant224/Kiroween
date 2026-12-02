@@ -32,10 +32,10 @@ export const MCP_TOOL_NAMES = ["get_project_context", "get_due_reviews", "get_de
 export type McpErrorCode = "invalid-input" | "state-invalid" | "unknown-quiz" | "wrong-question" | "bad-answer" | "output-too-large" | "internal";
 export type ToolReply = { ok: true; text: string } | { ok: false; code: McpErrorCode; text: string };
 
-export interface PublicQuestion { id: string /* "q1".."qN" by position (changed after review) */; number: number; total: number; kind: "choice" | "explain"; concept: string; path: string | null; prompt: string; choices: string[] | null }
+export interface PublicQuestion { id: string /* "q1".."qN" by position (changed after review) */; number: number; total: number; kind: "choice" | "explain"; concept: string; path: string | null; prompt: string; choices: { number: number; text: string }[] | null /* numbered from 1 (changed Dec 2 after manual test) */ }
 export interface McpQuiz { id: string; session: QuizSession; pendingId: string | null; attempt: number; lastUsedMs: number }
 export interface McpQuizStore { readonly quizzes: readonly McpQuiz[] }
-export type SubmitInput = { quizId: string; questionId: string; choiceIndex?: number; text?: string; grade?: { score: number; feedback: string } };
+export type SubmitInput = { quizId: string; questionId: string; choiceNumber?: number; choiceText?: string; text?: string; grade?: { score: number; feedback: string } };
 export type SubmitResult =
   | { type: "error"; code: "unknown-quiz" | "wrong-question" | "bad-answer" | "invalid-input"; currentId?: string }
   | { type: "accepted"; store: McpQuizStore; reveal: Reveal; next: PublicQuestion | null; finished?: McpQuiz };
@@ -55,22 +55,22 @@ Explain grading needs `keywordGrade` (core) plus the CLI's feedback text; `mcp-h
 - `get_project_context`: `{ project: { text, truncated } | null, note?, state: "ok" | "invalid", lastSync: string | null, pendingQuiz: { createdAt, files: string[], filesTruncated } | null, summary: string[], cards: { total, due, nextReview: string | null } }`
 - `get_due_reviews`: `{ today, due: [{ key, concept, kind, path, prompt, choices, addedAt, dueAt, reviews }], truncated, invalid, nextReview, hint }`
 - `get_decisions`: `{ total, entries: [{ date, task, title, built, stuck, options, chose, why, openQuestions }], truncated, note? }`
-- `start_quiz`: `{ quizId, questionCount, summary: string[], question: PublicQuestion, how: "Ask the user this question, then call submit_answer with choiceIndex (0-based) or text." }` or `{ quizId: null, note }`
+- `start_quiz`: `{ quizId, questionCount, summary: string[], question: PublicQuestion, how: "Ask the user this question, then call submit_answer with choiceNumber (1-based, as shown) or choiceText, or text for an explain question." }` (changed Dec 2 after manual test): the real text of `how` is in `mcp-handlers.ts` or `{ quizId: null, note }`
 - `submit_answer`: `{ quizId, questionId, result: Reveal, next: PublicQuestion | null, final?: { score, passMark, gateLine, missedConcepts, cardsAdded, cardsNotAdded, firstReview, saved, note? } }`; percentages as integers (0-100).
 
 ## Flow of `start_quiz` and `submit_answer`
 1. `start_quiz`: `readState` (invalid -> `state-invalid`), `choosePaths` (pending files, else `git ls-files` through `createGitRunner(root)`; a git failure is "nothing to quiz on"), `readMap`, structural backend `makeQuiz({ map, files, seed: quizSeed, attempt: readProgress().attempts })`, fall back to stored pending questions with `reorderChoices`, `usable` -> `openQuiz` with `deps.randomId()`.
-2. `submit_answer`: schema, then exactly one of `choiceIndex` / `text`. For an explain question, grade the text by keywords first. `submitAnswer`. On `finished`: `readGate`, `finishSession`, enqueue the save: `readState` -> `saveWithRetry(root, read, s => applyQuizResult(s, record).state)`, keep the last `QuizApply` (as quiz.ts does), `formatQuizResult` gate line.
+2. `submit_answer`: schema, then exactly one of `choiceNumber` / `choiceText` / `text` (changed Dec 2 after manual test); a blank explain `text` scores 0 without the grader. For an explain question, grade the text by keywords first. `submitAnswer`. On `finished`: `readGate`, `finishSession`, enqueue the save: `readState` -> `saveWithRetry(root, read, s => applyQuizResult(s, record).state)`, keep the last `QuizApply` (as quiz.ts does), `formatQuizResult` gate line.
 3. The store lives in a closure in `createMcpHandlers`; every call runs `pruneStore` with `deps.now()`.
 
 ## Errors (fixed messages, `isError: true`)
 | code | text |
 |---|---|
-| invalid-input | `seance: invalid input; send choiceIndex or text, not both` |
+| invalid-input (also the reply to any unknown key in `submit_answer`: its SDK schema is loose, changed Dec 2 after review) | `seance: invalid input; send exactly one of choiceNumber (the 1-based number the user saw), choiceText (the exact choice text) or text (explain questions); choiceIndex is no longer accepted` |
 | state-invalid | `seance: .seance/state.json is invalid; fix or delete it` |
 | unknown-quiz | `seance: quiz not found or expired; call start_quiz` |
 | wrong-question | `seance: answer question <currentId> first` (`<currentId>` is the opaque `q<position>`; changed after review) |
-| bad-answer | `seance: use choiceIndex for a choice question (within its choices) and text for an explain question` |
+| bad-answer | `seance: use choiceNumber (1 to the number of choices) or choiceText (exact text of one choice) for a choice question and text for an explain question` |
 | output-too-large | `seance: result too large` |
 | internal | `seance: internal error` |
 
@@ -107,5 +107,5 @@ export interface McpDeps { cwd: string; err: (line: string) => void; now: () => 
 - core: `publicQuestion` of a choice item has no `answerIndex`; wrong question id returns `wrong-question` with the current id; 5 accepted answers finish; a quiz idle 61 min is gone; `capJsonText` cuts a 40 KB string of `"` to fit 32 KB escaped.
 - cli handlers (temp folder): `get_project_context` without PROJECT.md gives `project: null`; with a 100 KB PROJECT.md `truncated: true`; `get_due_reviews` with an invalid state gives `state-invalid`; `get_decisions` with 5 entries and `count: 2` gives the last two, newest first; `start_quiz` with a pending quiz uses its files; full quiz with 2 wrong answers adds 2 cards in one write (spy on `WriteOps`); a state change during the quiz is merged once; an injected `fetch`/client factory is never called; `process.stdout.write` spy is never called.
 - server (`InMemoryTransport`): `listTools` returns the five names with read-only annotations; `{ count: 11 }` is rejected; an arguments object over 64 elements is rejected.
-- integration (built CLI over stdio, SDK client): list tools, `start_quiz`, answer every question with `choiceIndex: 0`, final result `saved: true`, `.seance/state.json` parses with `SeanceStateSchema`.
+- integration (built CLI over stdio, SDK client): list tools, `start_quiz`, answer every question with `choiceNumber: 1`, final result `saved: true`, `.seance/state.json` parses with `SeanceStateSchema`.
 - power and settings: `plugin.json` has the required fields and the schema URL; `mcp.json` args are `-y`, a pinned `name@x.y.z`, `mcp`; `SKILL.md` front matter has `name: quiz-me`; every tool name in `SKILL.md` and the tutor prompt is in `MCP_TOOL_NAMES`; `.kiro/settings/mcp.json` runs `packages/cli/dist/index.js mcp`.

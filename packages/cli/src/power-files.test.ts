@@ -56,6 +56,15 @@ describe("packages/power", () => {
     for (const name of names) expect(MCP_TOOL_NAMES as readonly string[]).toContain(name);
     expect(names).toEqual(expect.arrayContaining(["start_quiz", "submit_answer"]));
   });
+  // Changed Dec 2 after manual test: the skill told the agent to number choices from 0 and to send `choiceIndex`.
+  it("tells the agent to show the tool's choice numbers and send choiceNumber or choiceText, never choiceIndex", () => {
+    const text = read("skills/quiz-me/SKILL.md");
+    expect(text).toContain("choiceNumber");
+    expect(text).toContain("choiceText");
+    expect(text).toContain("never subtract 1");
+    expect(text).not.toMatch(/choiceIndex|numbered from 0|0-based/);
+    expect(read("dev.kiro/INSTRUCTIONS.md")).toContain("agent selector");
+  });
   it("has short instructions that name the five tools and say nothing goes over the network", () => {
     const text = read("dev.kiro/INSTRUCTIONS.md");
     expect(text.trimEnd().split(/\r?\n/).length).toBeLessThanOrEqual(20);

@@ -19,7 +19,7 @@ Run `seance <command> --help` for all flags.
 
 | Command | What it does |
 |---|---|
-| `seance init` | Asks a short checklist, then writes Kiro steering and `AGENTS.md` rules, `PROJECT.md`, `DECISIONS.md`, a sync hook, a dependency guard hook, a `seance-tutor` agent and `.seance/config.json`. It never overwrites a file you edited. |
+| `seance init` | Asks a short checklist, then writes Kiro steering and `AGENTS.md` rules, `PROJECT.md`, `DECISIONS.md`, a sync hook, a dependency guard hook, a `seance-tutor` agent and `.seance/config.json`. It never overwrites a file you edited. To get a quiz in Kiro, pick `seance-tutor` in the agent selector before asking for a quiz: as a sub-agent it cannot continue a conversation. |
 | `seance sync` | Updates the auto section of `PROJECT.md` from the git diff and saves a quiz on the changed files. Run it by hand or from the Kiro hook that `init` writes. |
 | `seance quiz` | Prints a structure map summary, then asks 5 questions about the latest change. Missed questions become review cards. `--offline` makes questions from the code structure only. |
 | `seance review` | Walks the review cards that are due today and reschedules them with SM-2. `--offline` grades by keywords. |

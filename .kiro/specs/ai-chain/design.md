@@ -132,7 +132,7 @@ Generator `arbScript`: for each of the 3 providers one of `success | timeout | n
 ## Example tests (fake client, fake timers, fixture map from `packages/core/fixtures/project/src`)
 - **E1** Gemini returns a valid 3 + 1 + 1 quiz -> `servedBy: "gemini"`, 5 questions, one attempt `ok`.
 - **E2** (changed Nov 29 after live test) Gemini hangs -> `timeout` at 15 000 ms; NVIDIA serves; attempts `[timeout, ok]`.
-- **E3** All three fail (429, bad JSON, semantic) -> `structural`, 3 attempts, questions with the same ids and choices as `generateStructuralQuestions(map, { count: 5 })`, each `origin: "structural"`.
+- **E3** All three fail (429, bad JSON, semantic) -> `structural`, 3 attempts, questions with the same ids and choices as `generateStructuralQuestions(map, { count: 5 })` when all of them fit the schema (changed Dec 2 after review: otherwise the first 5 valid questions of a count-10 list), each `origin: "structural"`.
 - **E4** Empty env -> `structural`, `attempts: []`, `unconfigured` all three.
 - **E5** (changed Nov 29 after live test) With the defaults, Gemini and NVIDIA each hang -> 15 000 ms each, and OpenRouter finds 0 ms left, gets `no-time` and is never called. With `AI_CHAIN_TIMEOUT_MS=36000` OpenRouter gets the last 6 000 ms.
 - **E6** Content of 70 000 bytes -> `oversize`; a spy on `check` and on `JSON.parse` sees no call.

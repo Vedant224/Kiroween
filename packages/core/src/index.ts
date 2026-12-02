@@ -38,7 +38,7 @@ export {
   STRUCTURAL_CONCEPTS,
 } from "./ai-schemas.js";
 export type { AiQuestion, QuizConcept, QuizItem } from "./ai-schemas.js";
-export { checkAiQuiz, checkGrade, extractJson, fillQuiz, keyTerms, keywordGrade, mapNames } from "./ai-check.js";
+export { BLANK_ANSWER_FEEDBACK, isBlankAnswer, checkAiQuiz, checkGrade, extractJson, fillQuiz, keyTerms, keywordGrade, mapNames } from "./ai-check.js";
 export type { CheckFailure, Checked } from "./ai-check.js";
 export { DECISION_PROMPT_RULES, buildGradeMessages, buildQuizMessages, selectExcerpts, summarizeMap } from "./ai-prompts.js";
 export type { ChatMessage, Excerpt } from "./ai-prompts.js";
@@ -116,6 +116,7 @@ export {
   applyQuizResult,
   applyReviewResult,
   cardKey,
+  promptKey,
   dueCards,
   nextDueDate,
   pickQuizFiles,
@@ -188,3 +189,4 @@ export type { McpErrorCode, McpToolName, ToolReply } from "./mcp-tools.js";
 export { emptyStore, findQuiz, openQuiz, pruneStore, publicQuestion, shownQuestionId, submitAnswer } from "./mcp-quiz.js";
 export type { McpQuiz, McpQuizStore, PublicQuestion, Reveal, SubmitInput, SubmitResult } from "./mcp-quiz.js";
 export { decisionsView, dueReviewsView, projectContextView } from "./mcp-views.js";
+export { dropRepeatedSubjects, normalizeSubject, subjectKey, subjectOf } from "./quiz-subjects.js";

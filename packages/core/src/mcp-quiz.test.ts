@@ -37,7 +37,7 @@ function open(store: McpQuizStore, n: number, nowMs: number, questions: QuizItem
 describe("publicQuestion", () => {
   it("has no answerIndex, rubric or source line for a choice item", () => {
     const shown = publicQuestion(mcq("q1", 2), 1, 5);
-    expect(shown).toEqual({ id: "q1", number: 1, total: 5, kind: "choice", concept: "exports", path: "src/a.ts", prompt: "Question q1?", choices: ["a", "b", "c"] });
+    expect(shown).toEqual({ id: "q1", number: 1, total: 5, kind: "choice", concept: "exports", path: "src/a.ts", prompt: "Question q1?", choices: [{ number: 1, text: "a" }, { number: 2, text: "b" }, { number: 3, text: "c" }] });
     expect(JSON.stringify(shown)).not.toContain("answerIndex");
   });
   it("shows an explain item without its rubric", () => {
@@ -68,29 +68,30 @@ describe("publicQuestion", () => {
 describe("submitAnswer (examples)", () => {
   it("returns wrong-question with the current id", () => {
     const { store } = open(emptyStore(), 1, 0, [mcq("q1"), mcq("q2")]);
-    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q2", choiceIndex: 0 }, 1)).toEqual({ type: "error", code: "wrong-question", currentId: "q1" });
+    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q2", choiceNumber: 1 }, 1)).toEqual({ type: "error", code: "wrong-question", currentId: "q1" });
   });
   it("returns unknown-quiz for an id the store does not have", () => {
     const { store } = open(emptyStore(), 1, 0, [mcq("q1")]);
-    expect(submitAnswer(store, { quizId: quizId(2), questionId: "q1", choiceIndex: 0 }, 1)).toEqual({ type: "error", code: "unknown-quiz" });
+    expect(submitAnswer(store, { quizId: quizId(2), questionId: "q1", choiceNumber: 1 }, 1)).toEqual({ type: "error", code: "unknown-quiz" });
   });
-  it("returns invalid-input for both or neither of choiceIndex and text", () => {
+  it("returns invalid-input for none or more than one of choiceNumber, choiceText and text", () => {
     const { store } = open(emptyStore(), 1, 0, [mcq("q1")]);
     expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1" }, 1)).toEqual({ type: "error", code: "invalid-input" });
-    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceIndex: 0, text: "x" }, 1)).toEqual({ type: "error", code: "invalid-input" });
+    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceNumber: 1, text: "x" }, 1)).toEqual({ type: "error", code: "invalid-input" });
+    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceNumber: 1, choiceText: "a" }, 1)).toEqual({ type: "error", code: "invalid-input" });
   });
   it("returns bad-answer for the wrong form or an index outside the choices", () => {
     const { store } = open(emptyStore(), 1, 0, [mcq("q1"), explain("q2")]);
     expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1", text: "words" }, 1)).toEqual({ type: "error", code: "bad-answer" });
-    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceIndex: 3 }, 1)).toEqual({ type: "error", code: "bad-answer" });
-    const second = submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceIndex: 1 }, 1);
+    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceNumber: 4 }, 1)).toEqual({ type: "error", code: "bad-answer" });
+    const second = submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceNumber: 2 }, 1);
     if (second.type !== "accepted") throw new Error("expected accepted");
-    expect(submitAnswer(second.store, { quizId: quizId(1), questionId: "q2", choiceIndex: 0 }, 2)).toEqual({ type: "error", code: "bad-answer" });
+    expect(submitAnswer(second.store, { quizId: quizId(1), questionId: "q2", choiceNumber: 1 }, 2)).toEqual({ type: "error", code: "bad-answer" });
     expect(submitAnswer(second.store, { quizId: quizId(1), questionId: "q2", text: "words" }, 2)).toEqual({ type: "error", code: "bad-answer" }); // no grade
   });
   it("reveals the right answer of an accepted choice and moves to the next question", () => {
     const { store } = open(emptyStore(), 1, 0, [mcq("q1", 2), mcq("q2")]);
-    const result = submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceIndex: 0 }, 5);
+    const result = submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceNumber: 1 }, 5);
     if (result.type !== "accepted") throw new Error("expected accepted");
     expect(result.reveal).toEqual({ kind: "choice", correct: false, answer: "c" });
     expect(result.next?.id).toBe("q2");
@@ -113,7 +114,7 @@ describe("submitAnswer (examples)", () => {
     const questions = ["q1", "q2", "q3", "q4", "q5"].map((id) => mcq(id));
     let store = open(emptyStore(), 1, 0, questions).store;
     questions.forEach((_item, index) => {
-      const result = submitAnswer(store, { quizId: quizId(1), questionId: `q${index + 1}`, choiceIndex: 1 }, index + 1);
+      const result = submitAnswer(store, { quizId: quizId(1), questionId: `q${index + 1}`, choiceNumber: 2 }, index + 1);
       if (result.type !== "accepted") throw new Error("expected accepted");
       expect(result.finished !== undefined).toBe(index === 4);
       store = result.store;
@@ -122,8 +123,92 @@ describe("submitAnswer (examples)", () => {
   });
   it("forgets a quiz idle for 61 minutes", () => {
     const { store } = open(emptyStore(), 1, 0, [mcq("q1")]);
-    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceIndex: 0 }, 61 * 60_000)).toEqual({ type: "error", code: "unknown-quiz" });
-    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceIndex: 0 }, 60 * 60_000).type).toBe("accepted");
+    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceNumber: 1 }, 61 * 60_000)).toEqual({ type: "error", code: "unknown-quiz" });
+    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceNumber: 1 }, 60 * 60_000).type).toBe("accepted");
+  });
+});
+
+// Changed Dec 2 after manual test: the tutor agent showed choices 1-4 and sent the user's number as a 0-based `choiceIndex`,
+// so every answer was recorded one choice too low. The tool now speaks in the numbers the user sees.
+describe("choiceNumber and choiceText (changed Dec 2 after manual test)", () => {
+  const four = (id: string, answerIndex: number): QuizItem => ({ ...mcq(id, answerIndex), choices: ["alpha", "bravo", "charlie", "delta"] }) as QuizItem;
+  const answerWith = (answer: { choiceNumber?: number; choiceText?: string }, answerIndex: number) => {
+    const { store } = open(emptyStore(), 1, 0, [four("q1", answerIndex), mcq("q2")]);
+    return submitAnswer(store, { quizId: quizId(1), questionId: "q1", ...answer }, 1);
+  };
+
+  it("numbers the choices from 1 for the caller", () => {
+    expect(publicQuestion(four("q1", 0), 1, 2).choices).toEqual([
+      { number: 1, text: "alpha" },
+      { number: 2, text: "bravo" },
+      { number: 3, text: "charlie" },
+      { number: 4, text: "delta" },
+    ]);
+  });
+  it("grades the number the user picked: number 4 of 4 is the 4th choice", () => {
+    const right = answerWith({ choiceNumber: 4 }, 3);
+    if (right.type !== "accepted") throw new Error("expected accepted");
+    expect(right.reveal).toEqual({ kind: "choice", correct: true, answer: "delta" });
+    const wrong = answerWith({ choiceNumber: 4 }, 2);
+    if (wrong.type !== "accepted") throw new Error("expected accepted");
+    expect(wrong.reveal).toMatchObject({ correct: false, answer: "charlie" });
+  });
+  it("records number N as 0-based index N - 1", () => {
+    for (const number of [1, 2, 3, 4]) {
+      const result = answerWith({ choiceNumber: number }, 0);
+      if (result.type !== "accepted") throw new Error("expected accepted");
+      const outcome = findQuiz(result.store, quizId(1))?.session.outcomes[0];
+      expect(outcome).toMatchObject({ kind: "choice", choiceIndex: number - 1, correct: number === 1 });
+    }
+  });
+  it("accepts the exact text of a choice", () => {
+    const result = answerWith({ choiceText: "delta" }, 3);
+    if (result.type !== "accepted") throw new Error("expected accepted");
+    expect(result.reveal).toEqual({ kind: "choice", correct: true, answer: "delta" });
+    const other = answerWith({ choiceText: "bravo" }, 3);
+    if (other.type !== "accepted") throw new Error("expected accepted");
+    expect(other.reveal).toMatchObject({ correct: false });
+  });
+  it("rejects a number outside 1..N, a text that is not a choice and a text that is only close", () => {
+    for (const answer of [{ choiceNumber: 0 }, { choiceNumber: 5 }, { choiceNumber: -1 }, { choiceNumber: 1.5 }, { choiceText: "echo" }, { choiceText: "Delta" }, { choiceText: " delta" }, { choiceText: "4" }]) {
+      expect(answerWith(answer, 3)).toEqual({ type: "error", code: "bad-answer" });
+    }
+  });
+  it("rejects a choice answer to an explain question and text for a choice question", () => {
+    const { store } = open(emptyStore(), 1, 0, [explain("q1")]);
+    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceNumber: 1 }, 1)).toEqual({ type: "error", code: "bad-answer" });
+    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceText: "x" }, 1)).toEqual({ type: "error", code: "bad-answer" });
+  });
+  it("rejects a repeated choice text as ambiguous", () => {
+    const item = { ...mcq("q1", 0), choices: ["same", "same", "other"] } as QuizItem;
+    const { store } = open(emptyStore(), 1, 0, [item]);
+    expect(submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceText: "same" }, 1)).toEqual({ type: "error", code: "bad-answer" });
+  });
+  it("the old 0-based mistake cannot score a wrong answer as right: a 0 is rejected and a shown number is never shifted", () => {
+    // The user sees 1-4 and means number 2 ("bravo", index 1). The right answer is "alpha" (index 0).
+    // The old agent sent choiceIndex 2 for "2", which was the 3rd choice. Sending the number now scores the choice the user meant.
+    const result = answerWith({ choiceNumber: 2 }, 0);
+    if (result.type !== "accepted") throw new Error("expected accepted");
+    expect(result.reveal).toMatchObject({ correct: false, answer: "alpha" });
+    // The user means number 1 ("alpha", the right answer): a 0 (the old 0-based habit) is not accepted as "alpha".
+    expect(answerWith({ choiceNumber: 0 }, 0)).toEqual({ type: "error", code: "bad-answer" });
+  });
+  it("for every choice list, the number the user sees grades exactly that choice", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 2, max: 4 }), fc.nat(3), fc.nat(3), (count, rawAnswer, rawPick) => {
+        const choices = ["a1", "b2", "c3", "d4"].slice(0, count);
+        const answerIndex = rawAnswer % count;
+        const pickedNumber = (rawPick % count) + 1; // what the user sees and types
+        const item = { ...mcq("q1", answerIndex), choices } as QuizItem;
+        const { store } = open(emptyStore(), 1, 0, [item]);
+        const byNumber = submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceNumber: pickedNumber }, 1);
+        const byText = submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceText: choices[pickedNumber - 1] ?? "" }, 1);
+        if (byNumber.type !== "accepted" || byText.type !== "accepted") throw new Error("expected accepted");
+        const expected = pickedNumber - 1 === answerIndex;
+        expect(byNumber.reveal).toMatchObject({ kind: "choice", correct: expected });
+        expect(byText.reveal).toEqual(byNumber.reveal);
+      }),
+    );
   });
 });
 
@@ -132,7 +217,7 @@ describe("store", () => {
     let store = emptyStore();
     for (let n = 1; n <= 4; n += 1) store = open(store, n, n * 10, [mcq("q1")]).store;
     // touch quiz 1 so quiz 2 is the least recently used
-    const touched = submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceIndex: 0 }, 100);
+    const touched = submitAnswer(store, { quizId: quizId(1), questionId: "q1", choiceNumber: 1 }, 100);
     expect(touched.type).toBe("accepted"); // single question: finishes and is removed
     store = open(open(store, 5, 101, [mcq("q1"), mcq("q2")]).store, 6, 102, [mcq("q1")]).store;
     expect(store.quizzes.length).toBe(MCP_LIMITS.maxSessions);
@@ -193,7 +278,7 @@ describe("random walks: M1, M2, M4", () => {
               {
                 quizId: quiz?.id ?? quizId(999),
                 questionId: op.useCurrent && quiz !== undefined && current !== undefined ? `q${quiz.session.outcomes.length + 1}` : "nope",
-                ...(op.form === "choice" || op.form === "both" ? { choiceIndex: op.pick } : {}),
+                ...(op.form === "choice" || op.form === "both" ? { choiceNumber: op.pick + 1 } : {}),
                 ...(op.form === "text" || op.form === "both" ? { text: "an answer" } : {}),
                 ...(op.form === "text" ? { grade: { score: op.score, feedback: "fb" } } : {}),
               },
@@ -242,7 +327,7 @@ describe("M3: N accepted answers finish the quiz like the CLI loop", () => {
           if (outcome === undefined) throw new Error("missing outcome");
           const input =
             outcome.kind === "choice"
-              ? { quizId: quizId(1), questionId: `q${index + 1}`, choiceIndex: outcome.choiceIndex }
+              ? { quizId: quizId(1), questionId: `q${index + 1}`, choiceNumber: outcome.choiceIndex + 1 }
               : { quizId: quizId(1), questionId: `q${index + 1}`, text: "words", grade: { score: outcome.score, feedback: "f" } };
           const result = submitAnswer(store, input, index + 1);
           if (result.type !== "accepted") throw new Error(`rejected at ${index}`);
@@ -309,12 +394,12 @@ describe("opaque question ids (changed after review)", () => {
       expectNoLeak(nonChoiceStrings(shown), item, shown.prompt);
       // Wrong ids, including the internal one: the error names only the opaque id.
       for (const wrong of ["nope", item.id, secretOf(item)]) {
-        const rejected = submitAnswer(store, { quizId: quizId(1), questionId: wrong, choiceIndex: 0 }, 1);
+        const rejected = submitAnswer(store, { quizId: quizId(1), questionId: wrong, choiceNumber: 1 }, 1);
         if (rejected.type !== "error" || rejected.code !== "wrong-question") throw new Error("expected wrong-question");
         expect(rejected.currentId).toBe(`q${index + 1}`);
         expectNoLeak([rejected.currentId ?? "", mcpError(rejected.code, rejected.currentId).text], item, shown.prompt);
       }
-      const accepted = submitAnswer(store, { quizId: quizId(1), questionId: shown.id, choiceIndex: 0 }, 1);
+      const accepted = submitAnswer(store, { quizId: quizId(1), questionId: shown.id, choiceNumber: 1 }, 1);
       if (accepted.type !== "accepted") throw new Error("expected accepted");
       store = accepted.store;
       shown = accepted.next;
@@ -325,7 +410,7 @@ describe("opaque question ids (changed after review)", () => {
   it("does not accept the internal id as the question id", () => {
     const item = mcq("async-pick:fetchReport");
     const { store } = open(emptyStore(), 1, 0, [item]);
-    expect(submitAnswer(store, { quizId: quizId(1), questionId: "async-pick:fetchReport", choiceIndex: 0 }, 1)).toEqual({ type: "error", code: "wrong-question", currentId: "q1" });
+    expect(submitAnswer(store, { quizId: quizId(1), questionId: "async-pick:fetchReport", choiceNumber: 1 }, 1)).toEqual({ type: "error", code: "wrong-question", currentId: "q1" });
   });
 });
 
@@ -364,7 +449,7 @@ describe("M1 (values): no public string or error text holds the correct choice o
             {
               quizId: quizId(1),
               questionId,
-              ...(step.form === "choice" || step.form === "both" ? { choiceIndex: step.pick } : {}),
+              ...(step.form === "choice" || step.form === "both" ? { choiceNumber: step.pick + 1 } : {}),
               ...(step.form === "text" || step.form === "both" ? { text: "an answer", grade: { score: 0.5, feedback: "fb" } } : {}),
             },
             1,

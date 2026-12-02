@@ -5,6 +5,7 @@ import type { AiQuestion, QuizItem } from "./ai-schemas.js";
 import { DECISIONS_PATH, decisionPromptText } from "./decision-log.js";
 import type { DecisionEntry } from "./decision-log.js";
 import type { Rubric } from "./scoring.js";
+import { dropRepeatedSubjects, subjectKey } from "./quiz-subjects.js";
 import { fnv1a32 } from "./structural-questions.js";
 import type { StructuralQuestion } from "./structural-questions.js";
 import type { StructureMap } from "./structure-map.js";
@@ -110,18 +111,23 @@ interface Grounding {
   names: Set<string>; // mapNames: what `refs` may hold
   paths: Set<string>; // paths of parsed files: what `source.path` may hold
   allowed: Set<string>; // what a backticked name may be: names, import sources (`./logger`) and language words
+  choiceNames: Set<string>; // what a choice of a name question may be: names, paths and import sources, no language words
 }
 
 function groundingOf(map: StructureMap): Grounding {
   const names = mapNames(map);
   const paths = new Set<string>();
   const allowed = new Set<string>([...names, ...LANGUAGE_WORDS]);
+  const choiceNames = new Set<string>(names);
   for (const file of map.files) {
     if (!file.parsed) continue;
     paths.add(file.path);
-    for (const imp of file.imports) allowed.add(imp.source);
+    for (const imp of file.imports) {
+      allowed.add(imp.source);
+      choiceNames.add(imp.source);
+    }
   }
-  return { names, paths, allowed };
+  return { names, paths, allowed, choiceNames };
 }
 
 // Letters (any script), digits, `_` and `$`, so `éadd` does not count as containing `add`.
@@ -179,6 +185,33 @@ function backticksAreGrounded(text: string, allowed: Set<string>): boolean {
   return backtickedSpans(text).every((span) => spanIsGrounded(span, allowed));
 }
 
+// Concepts whose multiple-choice answers are names or paths from the map (changed Dec 2 after manual test: a choice
+// `Number.isInteger` is a JavaScript built-in, not a name of this project).
+const NAME_CHOICE_CONCEPTS = new Set<string>(["call-graph", "classes", "exports", "imports", "async-functions"]);
+
+/** A choice as a name: trimmed, without surrounding backticks and without a trailing `()`. */
+function choiceAsName(choice: string): string {
+  let name = choice.trim();
+  if (name.length >= 2 && name.startsWith("`") && name.endsWith("`")) name = name.slice(1, -1).trim();
+  return name.endsWith("()") ? name.slice(0, -2) : name;
+}
+
+// A yes/no question ("Is `gamma` async?") has no names to invent, so its two answer words are allowed.
+// So are "none" and a plain count ("How many functions call `add`?"): neither can be an invented name (changed Dec 2 after review).
+const ANSWER_WORDS = new Set(["yes", "no", "true", "false", "none"]);
+const PLAIN_INTEGER = /^\d+$/;
+
+function isAnswerWord(choice: string): boolean {
+  const text = choice.trim();
+  return PLAIN_INTEGER.test(text) || ANSWER_WORDS.has(text.toLowerCase());
+}
+
+/** True unless this is a name question (`mcq` or `what-if`) with a choice that is not a name, path, import source, count or answer word. */
+function choicesAreMapNames(q: AiQuestion, g: Grounding): boolean {
+  if (q.kind === "explain" || !NAME_CHOICE_CONCEPTS.has(q.concept)) return true;
+  return q.choices.every((choice) => g.choiceNames.has(choiceAsName(choice)) || isAnswerWord(choice));
+}
+
 function refsAreGrounded(q: AiQuestion, g: Grounding): boolean {
   if (!g.paths.has(q.source.path)) return false; // a path of a parsed file, not any name
   if (!q.refs.every((ref) => g.names.has(ref))) return false;
@@ -190,6 +223,7 @@ function refsAreGrounded(q: AiQuestion, g: Grounding): boolean {
 /** The 3.3 checks that zod cannot do. Returns true when the question may be kept. */
 function isMeaningful(q: AiQuestion, g: Grounding): boolean {
   if (!refsAreGrounded(q, g)) return false;
+  if (!choicesAreMapNames(q, g)) return false;
   if (q.kind === "explain") {
     // A key point without key terms can never be covered (open question 15), so such a question is not asked.
     return q.rubric !== undefined && q.rubric.keyPoints.every((point) => keyTerms(point).size > 0);
@@ -340,22 +374,30 @@ export function checkAiQuiz(
       items.push(toChoiceItem(q, id, checkedSource(q, map), opts.seed, opts.attempt));
     }
   }
-  if (items.length < AI_LIMITS.minAiQuestions) return { ok: false, reason: "semantic" };
-  return { ok: true, value: items };
+  // One subject once per quiz: a second question about the same (concept, name) is dropped (changed Dec 2 after manual test).
+  const distinct = dropRepeatedSubjects(items);
+  if (distinct.length < AI_LIMITS.minAiQuestions) return { ok: false, reason: "semantic" };
+  return { ok: true, value: distinct };
 }
 
 /**
  * Fills a 3-4 question AI quiz up to 5 with structural questions (req 3.7).
  * Order: AI choice questions, then structural ones, then the AI explain question last.
+ * A structural question about a (concept, subject) that the quiz already has is skipped (changed Dec 2 after manual test),
+ * so pass more structural questions than there is room for.
  */
 export function fillQuiz(ai: QuizItem[], structural: StructuralQuestion[]): QuizItem[] {
   const usedIds = new Set(ai.map((q) => q.id));
+  const usedSubjects = new Set(ai.map((q) => subjectKey(q)).filter((key): key is string => key !== undefined));
   const room = Math.max(0, MAX_QUIZ_SIZE - ai.length);
   const extra: QuizItem[] = [];
   for (const q of structural) {
     if (extra.length >= room) break;
     if (usedIds.has(q.id)) continue;
+    const key = subjectKey(q);
+    if (key !== undefined && usedSubjects.has(key)) continue;
     usedIds.add(q.id);
+    if (key !== undefined) usedSubjects.add(key);
     extra.push({ ...q, origin: "structural" });
   }
   const explain = ai.filter((q) => q.kind === "explain");
@@ -397,6 +439,16 @@ function hasEvidence(point: string, answerTerms: Set<string>): boolean {
   return sharedCount(terms, answerTerms) >= Math.max(1, Math.ceil(terms.size / 2));
 }
 
+/** The feedback for a blank explain answer (changed Dec 2 after manual test). */
+export const BLANK_ANSWER_FEEDBACK = "No answer was given.";
+// Characters that show nothing: whitespace (including no-break space), every Unicode format and control character
+// (zero-width, soft hyphen, invisible math operators, bidi marks), the combining grapheme joiner, the Hangul fillers
+// and the variation selectors (changed Dec 2 after review).
+const INVISIBLE = /[\s\p{Cf}\p{Cc}\u034f\u115f\u1160\u3164\ufe00-\ufe0f]/gu;
+/** True for an answer with nothing visible in it: empty, whitespace or only invisible characters. */
+export function isBlankAnswer(answer: string): boolean {
+  return answer.replace(INVISIBLE, "") === "";
+}
 /**
  * Grades without AI: a key point is covered when the answer passes the evidence test for it.
  * Rough, and a pasted list of names can game it (product decision 2).

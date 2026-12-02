@@ -107,7 +107,7 @@ export function renderAutoBody(summary: SyncSummary, previous: readonly string[]
   }
   lines.push("");
   const rest = summary.files.length + summary.omitted - MAX_TABLE_ROWS;
-  if (rest > 0) lines.push(`And ${rest} more files.`, "");
+  if (rest > 0) lines.push(`And ${rest} more ${rest === 1 ? "file" : "files"}.`, "");
   lines.push("## Changelog", formatChangelogEntry(summary), ...previous.filter(isEntry).slice(0, MAX_CHANGELOG - 1));
   return lines.join("\n") + "\n";
 }

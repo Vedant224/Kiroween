@@ -1,7 +1,7 @@
 // Small helpers shared by `seance quiz` and `seance review`: the local date, a check for paths read from the state file,
 // and asking one question (print, prompt, check or grade) through the Prompter. Every text from outside goes through toPlainText.
 import { stat } from "node:fs/promises";
-import { AI_LIMITS, toPlainText } from "@seance/core";
+import { AI_LIMITS, BLANK_ANSWER_FEEDBACK, isBlankAnswer, toPlainText } from "@seance/core";
 import type { AnswerOutcome, QuizItem } from "@seance/core";
 import type { Prompter } from "./prompter.js";
 import type { QuizBackend } from "./quiz-backend.js";
@@ -43,8 +43,10 @@ export async function askQuestion(ctx: AskContext, item: QuizItem, label: string
   const prompt = toPlainText(item.prompt);
   if (item.kind === "explain") {
     const typed = await ctx.prompter.text({ id: `answer:${item.id}`, message: `${header}\n${prompt}`, maxLength: AI_LIMITS.maxAnswerChars });
-    beforeGrade?.();
-    const grade = await ctx.backend.grade(item, typed.slice(0, AI_LIMITS.maxAnswerChars));
+    // A blank answer scores 0 here (changed Dec 2 after manual test): no backend call and no "sending your answers" notice.
+    const blank = isBlankAnswer(typed);
+    if (!blank) beforeGrade?.();
+    const grade = blank ? { score: 0, feedback: BLANK_ANSWER_FEEDBACK, rough: false } : await ctx.backend.grade(item, typed.slice(0, AI_LIMITS.maxAnswerChars));
     ctx.out(`Explanation score: ${Math.round(grade.score * 100)}%${grade.rough ? " (rough keyword match)" : ""}`);
     const feedback = toPlainText(grade.feedback);
     if (feedback !== "") ctx.out(feedback);

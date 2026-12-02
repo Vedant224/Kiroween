@@ -34,7 +34,7 @@ CLI commands (`seance <command> --help` lists the flags):
 
 **Web app** (`apps/web`): Summon (paste one JS/TS file or load the demo project), Structure map (shown before the quiz), "The spirits ask..." (the quiz), Results (score, gate, which AI provider made the questions, and "Banish doubts" to retake with reshuffled choices), Review (SM-2 cards in localStorage) and Project (the demo PROJECT.md).
 
-**Kiro power** (`packages/power`): the MCP server plus a `quiz-me` skill, so a Kiro chat can quiz you one question at a time. The MCP quiz in Kiro chat is not checked in the IDE yet. The power starts its server with `npx -y seance-cli@0.1.0 mcp`, so it works only after publish (TODO: after publish).
+**Kiro power** (`packages/power`): the MCP server plus a `quiz-me` skill, so a Kiro chat can quiz you one question at a time. To get a quiz in Kiro chat, pick the `seance-tutor` agent in the agent selector before asking for a quiz: as a sub-agent it cannot continue a conversation. The power starts its server with `npx -y seance-cli@0.1.0 mcp`, so it works only after publish (TODO: after publish).
 
 ## Run locally
 

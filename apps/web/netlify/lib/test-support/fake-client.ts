@@ -39,7 +39,8 @@ export function validQuizReply(): string {
   const source = { path: "src/math.ts", line: 1 };
   return JSON.stringify({
     questions: [
-      { kind: "mcq", concept: "exports", prompt: "Which file exports `add`?", choices: ["src/math.ts", "src/other.ts"], answer: "src/math.ts", refs: ["add"], source },
+      // Choices of a name question must be names of the map (changed Dec 2 after manual test), so this one offers `add` and `load`.
+      { kind: "mcq", concept: "call-graph", prompt: "Which function does `load` call?", choices: ["add", "load"], answer: "add", refs: ["load"], source },
       { kind: "mcq", concept: "async-functions", prompt: "Is `load` an async function?", choices: ["Yes", "No"], answer: "Yes", refs: ["load"], source },
       { kind: "mcq", concept: "parameters", prompt: "How many parameters does `add` take?", choices: ["1", "2", "3"], answer: "2", refs: ["add"], source },
     ],

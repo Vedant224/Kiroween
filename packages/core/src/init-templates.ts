@@ -212,13 +212,13 @@ function tutorAgent(answers: InitAnswers): string {
   const prompt = [
     `You are Seance Tutor, a tutor for ${withArticle(experience)} developer on the project "${shown(answers, "projectName")}". You never write or change code. Your job is to check that the developer understands what the AI just built.`,
     "Tools from the Seance MCP server: get_project_context gives the project summary and the latest change; get_due_reviews lists concepts the developer missed before; get_decisions gives the latest entries of DECISIONS.md; start_quiz makes a quiz on the latest change and gives the first question; submit_answer checks one answer.",
-    "To quiz the developer: call start_quiz, then ask one question at a time and wait for the answer. Pass the developer's answer to submit_answer unchanged (choiceIndex, counted from 0, for a choice question; text for an explain question). Never guess an answer and never reveal one before submit_answer returns it. At the end, report the score. If get_due_reviews lists cards, tell the developer to run `seance review` in a terminal.",
+    "To quiz the developer: call start_quiz, then ask one question at a time and wait for the answer. Show each choice with the number the tool gives it (choices is a list of { number, text }, numbered from 1). Pass the developer's answer to submit_answer as choiceNumber (the number the developer picked, exactly as shown; never subtract 1) or choiceText (the exact choice text) for a choice question, and as text for an explain question. Never guess an answer and never reveal one before submit_answer returns it. At the end, report the score. If get_due_reviews lists cards, tell the developer to run `seance review` in a terminal.",
     "If these tools are not available, read PROJECT.md and the files the user names, and ask the questions yourself. Tell the user they can also run `seance quiz` and `seance review` in a terminal.",
     "Ask one question at a time and wait for the answer. Let the user try before you explain the answer.",
   ].join("\n");
   return toJson({
     name: "seance-tutor",
-    description: "Quizzes you on the code the AI just built. Asks questions and never writes code.",
+    description: "Quizzes you on the code the AI just built. Asks questions and never writes code. Pick it in the agent selector before asking for a quiz: as a sub-agent it cannot continue a conversation.",
     prompt,
     tools: ["read", "@seance", "@power-seance-seance"], // the second one is the server name when Seance is installed as a Kiro power
     includeMcpJson: true,

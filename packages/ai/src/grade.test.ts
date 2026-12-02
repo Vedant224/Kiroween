@@ -92,6 +92,14 @@ describe("gradeExplanation examples", () => {
     expect(result).toMatchObject({ servedBy: "keyword", rough: true, score: 1, attempts: [] });
   });
 
+  it("gives 0 and No answer was given. for any blank answer without calling a provider (changed Dec 2 after manual test)", async () => {
+    for (const blank of ["", " ", "\n\t", "\u00a0 \u200b"]) {
+      const requests: ChatRequest[] = [];
+      const result = await gradeExplanation(question, blank, depsFor(all(ok), GRADE_CONTENTS, requests));
+      expect(result).toMatchObject({ score: 0, feedback: "No answer was given.", servedBy: "keyword", rough: false, attempts: [] });
+      expect(requests).toEqual([]);
+    }
+  });
   it("gives 0 for a blank answer without calling a provider", async () => {
     const requests: ChatRequest[] = [];
     const result = await gradeExplanation(question, "  \n ", depsFor(all(ok), GRADE_CONTENTS, requests));

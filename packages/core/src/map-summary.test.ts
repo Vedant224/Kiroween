@@ -6,6 +6,18 @@ import { buildStructureMap } from "./structure-map.js";
 import { toPlainText } from "./terminal-text.js";
 
 describe("formatMapSummary", () => {
+  // Changed Dec 2 after manual test: "1 classes" in the summary header.
+  it("uses the singular for a count of 1 and the plural otherwise", () => {
+    const one = buildStructureMap([{ path: "a.ts", content: "export class A {}\nfunction f() {}" }]);
+    expect(formatMapSummary(one)[0]).toBe("Structure map: 1 file (1 parsed), 1 export, 1 function, 1 class");
+    const two = buildStructureMap([
+      { path: "a.ts", content: "export class A {}\nexport class B {}\nexport function f() {}\nexport function g() {}" },
+      { path: "b.ts", content: "export const x = 1;" },
+    ]);
+    expect(formatMapSummary(two)[0]).toBe("Structure map: 2 files (2 parsed), 5 exports, 2 functions, 2 classes");
+    const none = buildStructureMap([{ path: "a.ts", content: "const x = 1;" }]);
+    expect(formatMapSummary(none)[0]).toBe("Structure map: 1 file (1 parsed), 0 exports, 0 functions, 0 classes");
+  });
   it("E2: summarises two parsed files", () => {
     const map = buildStructureMap([
       { path: "src/math.ts", content: "export function add(a, b) { return a + b }\nexport function sub(a, b) { return a - b }" },
@@ -20,7 +32,7 @@ describe("formatMapSummary", () => {
 
   it("says when a file has no exports and counts class methods", () => {
     const map = buildStructureMap([{ path: "a.ts", content: "class A { m() {} n() {} }" }]);
-    expect(formatMapSummary(map)).toEqual(["Structure map: 1 file (1 parsed), 0 exports, 2 functions, 1 classes", "  a.ts: no exports"]);
+    expect(formatMapSummary(map)).toEqual(["Structure map: 1 file (1 parsed), 0 exports, 2 functions, 1 class", "  a.ts: no exports"]);
   });
 
   it("shows an unparsed file with its language", () => {

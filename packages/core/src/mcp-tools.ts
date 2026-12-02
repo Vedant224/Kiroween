@@ -13,7 +13,8 @@ export const MCP_LIMITS = {
   defaultDecisions: 3,
   maxDecisions: 10,
   maxQuestionIdChars: 200,
-  maxChoiceIndex: 9,
+  maxChoiceNumber: 10,
+  maxChoiceTextChars: 500,
   maxToolInputElements: 64,
   maxSummaryPaths: 20,
 } as const;
@@ -33,7 +34,9 @@ export const GetDecisionsInputSchema = z.strictObject({ count: z.int().min(1).ma
 export const SubmitAnswerInputSchema = z.strictObject({
   quizId: z.string().regex(QUIZ_ID_PATTERN),
   questionId: z.string().min(1).max(MCP_LIMITS.maxQuestionIdChars),
-  choiceIndex: z.int().min(0).max(MCP_LIMITS.maxChoiceIndex).optional(),
+  // `choiceNumber` is the 1-based number the user saw next to the choice (changed Dec 2 after manual test: it was a 0-based `choiceIndex`).
+  choiceNumber: z.int().min(1).max(MCP_LIMITS.maxChoiceNumber).optional(),
+  choiceText: z.string().min(1).max(MCP_LIMITS.maxChoiceTextChars).optional(),
   text: z.string().max(AI_LIMITS.maxAnswerChars).optional(),
 });
 
@@ -47,11 +50,11 @@ export const MCP_INPUT_SCHEMAS = {
 
 /** The fixed error texts. `<currentId>` in `wrong-question` is replaced by `mcpError`. */
 export const MCP_ERRORS: Record<McpErrorCode, string> = {
-  "invalid-input": "seance: invalid input; send choiceIndex or text, not both",
+  "invalid-input": "seance: invalid input; send exactly one of choiceNumber (the 1-based number the user saw), choiceText (the exact choice text) or text (explain questions); choiceIndex is no longer accepted",
   "state-invalid": "seance: .seance/state.json is invalid; fix or delete it",
   "unknown-quiz": "seance: quiz not found or expired; call start_quiz",
   "wrong-question": "seance: answer question <currentId> first",
-  "bad-answer": "seance: use choiceIndex for a choice question (within its choices) and text for an explain question",
+  "bad-answer": "seance: use choiceNumber (1 to the number of choices) or choiceText (exact text of one choice) for a choice question and text for an explain question",
   "output-too-large": "seance: result too large",
   internal: "seance: internal error",
 };

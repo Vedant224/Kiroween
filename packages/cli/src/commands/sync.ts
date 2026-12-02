@@ -289,7 +289,7 @@ async function syncFlow(options: SyncOptions, deps: SyncDeps): Promise<number> {
   if (options.dryRun === true) {
     deps.out(body.trimEnd());
     if (decisions?.line !== undefined) say(deps, decisions.line);
-    say(deps, `dry run, ${quiz.questions.length} quiz questions, nothing written`);
+    say(deps, `dry run, ${quiz.questions.length} quiz ${quiz.questions.length === 1 ? "question" : "questions"}, nothing written`);
     return 0;
   }
   let added = 0;

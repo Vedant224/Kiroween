@@ -44,7 +44,8 @@ describe("the tool list", () => {
     expect(readOnly).toEqual(["get_decisions", "get_due_reviews", "get_project_context"]);
     for (const tool of tools) {
       expect(tool.description?.length ?? 0).toBeGreaterThan(20);
-      expect(tool.inputSchema.additionalProperties).toBe(false); // strict: unknown keys are rejected
+      // strict: unknown keys are rejected by the SDK; submit_answer is loose so its handler can name `choiceNumber` (changed Dec 2 after review)
+      expect(tool.inputSchema.additionalProperties === false).toBe(tool.name !== "submit_answer");
     }
     expect(client.getServerVersion()).toMatchObject({ name: "seance", version: "9.9.9" });
   });
@@ -71,9 +72,20 @@ describe("calling tools", () => {
     const client = await connect(handlers);
     expect((await client.callTool({ name: "get_decisions", arguments: { count: 11 } })).isError).toBe(true);
     expect((await client.callTool({ name: "get_decisions", arguments: { extra: 1 } })).isError).toBe(true);
-    expect((await client.callTool({ name: "submit_answer", arguments: { quizId: "nope", questionId: "q", choiceIndex: 0 } })).isError).toBe(true);
+    expect((await client.callTool({ name: "submit_answer", arguments: { quizId: "nope", questionId: "q", choiceNumber: 1 } })).isError).toBe(true);
     expect(handlers.getDecisions).not.toHaveBeenCalled();
     expect(handlers.submitAnswer).not.toHaveBeenCalled();
+  });
+  // Changed Dec 2 after review: the SDK used to reject `choiceIndex` with its own "unrecognized key" text, which never names `choiceNumber`.
+  it("passes a submit_answer call with choiceIndex to the handler, so its error text can name choiceNumber", async () => {
+    const handlers = stubHandlers(mcpError("invalid-input"));
+    const client = await connect(handlers);
+    const args = { quizId: "mq_0123456789abcdef", questionId: "q1", choiceIndex: 0 };
+    const result = await client.callTool({ name: "submit_answer", arguments: args });
+    expect(handlers.submitAnswer).toHaveBeenCalledWith(args);
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("choiceNumber");
+    expect(JSON.stringify(result.content)).toContain("choiceIndex is no longer accepted");
   });
   it("rejects an arguments object with more than 64 elements", async () => {
     const handlers = stubHandlers();

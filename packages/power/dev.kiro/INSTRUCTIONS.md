@@ -9,4 +9,4 @@ The `seance` MCP server runs on this computer and makes no network requests. Too
 - `start_quiz`: starts a quiz on the latest change and returns the first question.
 - `submit_answer`: checks one answer, returns the next question and, at the end, the score.
 
-The only file it writes is `.seance/state.json`, once when a quiz finishes. Use the `quiz-me` skill to run a quiz.
+The only file it writes is `.seance/state.json`, once when a quiz finishes. Use the `quiz-me` skill to run a quiz. In Kiro, pick the `seance-tutor` agent in the agent selector before asking for a quiz: as a sub-agent it cannot continue a conversation.

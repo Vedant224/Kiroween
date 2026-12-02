@@ -190,6 +190,21 @@ describe("R5: grading explain cards", () => {
     expect(ai.calls.map((c) => c.kind)).toEqual(["grade"]);
     expect(lines).toContain("Explanation score: 100%");
   });
+  // Changed Dec 2 after manual test: a blank answer scored 0 only after the "sending your answers" notice and a provider call.
+  it("scores a blank explain answer 0 with no notice, no provider call and no client", async () => {
+    for (const blank of ["", "   ", "\n \t"]) {
+      const dir = await makeProject({ [cardKey(explain)]: cardOf(explain, "2026-11-29") });
+      const ai = fakeAi({ gradeReply: '{"covered":[0,1,2],"feedback":"x"}' });
+      const result = await run(dir, { env: { ...FAKE_KEY_ENV }, ai, decide: () => blank });
+      expect(result.code).toBe(0);
+      expect(ai.clients).toBe(0);
+      expect(ai.calls).toEqual([]);
+      expect(result.lines).toContain("Explanation score: 0%");
+      expect(result.lines).toContain("No answer was given.");
+      expect(result.lines.some((line) => line.includes("sending your answers"))).toBe(false);
+      expect((await readCards(dir))[cardKey(explain)]).toMatchObject({ repetitions: 0, reviews: 1 });
+    }
+  });
   it("never sends anything for a card that is a choice question", async () => {
     const dir = await makeProject({ [cardKey(A)]: cardOf(A, "2026-11-29") });
     const ai = fakeAi({});

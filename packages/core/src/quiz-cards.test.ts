@@ -12,6 +12,7 @@ import {
   dueCards,
   nextDueDate,
   pickQuizFiles,
+  promptKey,
   quizSeed,
   readProgress,
   type QuizRecord,
@@ -49,11 +50,19 @@ function recordFor(session: QuizSession, quizId: string | null = null): QuizReco
 }
 
 describe("cardKey (E8, P5)", () => {
-  it("hashes path, kind and prompt, not the id", () => {
-    const item: QuizItem = { ...mcq("ai:mcq:0", "imports", "P"), source: { path: "src/app.ts" } };
-    const expected = `imports:${fnv1a32("src/app.ts\nmcq\nP").toString(16).padStart(8, "0")}`;
+  it("hashes path, kind, prompt and the correct answer text, not the id", () => {
+    const item: QuizItem = { ...mcq("ai:mcq:0", "imports", "P"), source: { path: "src/app.ts" } }; // the correct answer is "b"
+    const expected = `imports:${fnv1a32("src/app.ts\nmcq\nP\nb").toString(16).padStart(8, "0")}`;
     expect(cardKey(item)).toBe(expected);
     expect(cardKey({ ...item, id: "import-from:x" })).toBe(expected);
+  });
+  // Changed Dec 2 after review: the same prompt in the same file with another correct answer was one card.
+  it("differs for the same prompt with another correct answer, and keeps the key of an explain question", () => {
+    const item: QuizItem = { ...mcq("q", "imports", "P"), source: { path: "src/app.ts" } };
+    expect(cardKey({ ...item, answerIndex: 2 } as QuizItem)).not.toBe(cardKey(item));
+    expect(cardKey({ ...item, choices: ["a", "x", "c"] } as QuizItem)).not.toBe(cardKey(item));
+    const explainQuestion: QuizItem = { ...explain("e1"), source: { path: "src/app.ts" } };
+    expect(cardKey(explainQuestion)).toBe(`data-flow:${fnv1a32(`src/app.ts\nexplain\n${explainQuestion.prompt}`).toString(16).padStart(8, "0")}`);
   });
   it("is deterministic, short and independent of the choice order", () => {
     fc.assert(
@@ -65,7 +74,11 @@ describe("cardKey (E8, P5)", () => {
           expect(key.startsWith(`${item.concept}:`)).toBe(true);
           expect(key.length).toBeLessThanOrEqual(STATE_LIMITS.maxCardKeyChars);
           expect(cardKey({ ...item, id: "other" })).toBe(key);
-          if (item.kind !== "explain") expect(cardKey({ ...item, choices: [...item.choices].reverse() })).toBe(key);
+          if (item.kind !== "explain") {
+            // The same choices in another order, with the answer index moved along, are the same question.
+            const reversed = { ...item, choices: [...item.choices].reverse(), answerIndex: item.choices.length - 1 - item.answerIndex };
+            expect(cardKey(reversed)).toBe(key);
+          }
         }
       }),
       { numRuns: 100 },
@@ -105,6 +118,43 @@ describe("applyQuizResult (E5)", () => {
     expect(result.state.cards).toEqual(broken.cards);
     expect(result.added).toEqual([]);
     expect(result.updated).toEqual([]);
+  });
+  // Changed Dec 2 after manual test: the same question could come back as a second card (another path, line or whitespace gave another key).
+  it("never adds a second card for a question with the same concept and prompt (whitespace ignored)", () => {
+    const first = applyQuizResult(emptyState(), recordFor(answerAll([q1], [0]))).state;
+    const sameText = { ...q1, id: "other-id", prompt: "  Prompt   q1?\n", source: { path: "src/b.ts", line: 9 }, choices: ["c", "b", "a"], answerIndex: 1 } as QuizItem;
+    expect(cardKey(sameText)).not.toBe(cardKey(q1)); // a different key, so only the prompt rule can catch it
+    const again = applyQuizResult(first, { ...recordFor(answerAll([sameText], [0])), today: "2026-12-01" });
+    expect(Object.keys(again.state.cards)).toEqual([cardKey(q1)]);
+    expect(again.added).toEqual([]);
+    expect(again.updated).toEqual([cardKey(q1)]); // the existing card moves on instead
+    expect(again.state.cards[cardKey(q1)]).toMatchObject({ reviews: 1, question: q1 });
+  });
+  // Changed Dec 2 after review: the answer text is part of the key, so the same prompt with another answer is another card.
+  it("adds a second card for the same concept and prompt when the correct answer differs", () => {
+    const first = applyQuizResult(emptyState(), recordFor(answerAll([q1], [0]))).state;
+    const otherAnswer = { ...q1, id: "q1b", choices: ["a", "b", "c"], answerIndex: 2 } as QuizItem;
+    expect(promptKey(otherAnswer)).not.toBe(promptKey(q1));
+    expect(cardKey(otherAnswer)).not.toBe(cardKey(q1));
+    const again = applyQuizResult(first, recordFor(answerAll([otherAnswer], [0])));
+    expect(again.added).toEqual([cardKey(otherAnswer)]);
+    expect(Object.keys(again.state.cards).sort()).toEqual([cardKey(q1), cardKey(otherAnswer)].sort());
+    // Two such questions in one quiz make two cards.
+    const both = applyQuizResult(emptyState(), recordFor(answerAll([q1, otherAnswer], [0, 0])));
+    expect(both.added).toHaveLength(2);
+    // The same answer text in another choice order is still the same card.
+    const shuffled = { ...q1, id: "q1c", choices: ["c", "b", "a"], answerIndex: 1 } as QuizItem;
+    expect(promptKey(shuffled)).toBe(promptKey(q1));
+  });
+  it("adds a card for the same prompt under another concept, and only one for two such questions in one quiz", () => {
+    const first = applyQuizResult(emptyState(), recordFor(answerAll([q1], [0]))).state;
+    const otherConcept = { ...q1, concept: "imports" as const };
+    expect(applyQuizResult(first, recordFor(answerAll([otherConcept], [0]))).added).toEqual([cardKey(otherConcept)]);
+    const twinA = { ...q2, prompt: "Same text?" };
+    const twinB = { ...q2, id: "q2b", prompt: "Same  text?", source: { path: "src/c.ts", line: 2 } };
+    const result = applyQuizResult(emptyState(), recordFor(answerAll([twinA, twinB], [0, 0])));
+    expect(result.added).toHaveLength(1);
+    expect(Object.keys(result.state.cards)).toHaveLength(1);
   });
   it("records progress in the pending quiz only when its id matches", () => {
     const pending = { id: "sync-0123abcd", createdAt: "2026-11-29T09:00:00.000Z", commit: null, uncommitted: false, files: ["src/a.ts"], questions: [], extra: 1 };

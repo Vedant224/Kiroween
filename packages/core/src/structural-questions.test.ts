@@ -1169,3 +1169,89 @@ describe("generateStructuralQuestions speed (T1)", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Changed Dec 2 after manual test
+// ---------------------------------------------------------------------------
+
+describe("import-from asks only about named imports (changed Dec 2 after manual test)", () => {
+  // `const fs = require("fs")` produced "Which of these does `src/todo.js` import from `fs`?" with the answer "fs".
+  const map = mapOf(
+    ["src/todo.js", 'const fs = require("fs");\nimport path from "node:path";\nimport * as os from "node:os";\nconst { readFile, writeFile } = require("./io.js");\nexport function save() { return fs.writeFileSync(path.join(os.tmpdir(), "x"), "") }'],
+    ["src/other.js", 'const { parse } = require("./parser.js");\nexport function run() { return parse() }'],
+  );
+  const importQuestions = generateStructuralQuestions(map, { count: 50 }).filter((q) => templateOf(q) === "import-from");
+
+  it("never asks about a default, namespace or whole-module require, and never offers its name as a choice", () => {
+    expect(importQuestions.length).toBeGreaterThan(0);
+    for (const q of importQuestions) {
+      for (const module of ["`fs`", "`node:path`", "`node:os`"]) expect(q.prompt).not.toContain(module);
+      expect(q.choices).not.toContain("fs");
+      expect(q.choices).not.toContain("path");
+      expect(q.choices).not.toContain("os");
+    }
+  });
+  it("asks about a destructured require and answers with one of its names", () => {
+    const io = importQuestions.find((q) => q.prompt.includes("`./io.js`"));
+    expect(io).toBeDefined();
+    expect(["readFile", "writeFile"]).toContain(io?.choices[io.answerIndex]);
+    expect(io?.choices).toContain("parse"); // a wrong answer comes from another file's named imports
+  });
+  it("makes no import-from question when a file only has default, namespace and whole-module imports", () => {
+    const only = mapOf(
+      ["a.js", 'const fs = require("fs");\nimport path from "path";\nimport * as os from "os";\nexport const x = fs && path && os;'],
+      ["b.js", 'const fs = require("fs");\nexport const y = fs;'],
+    );
+    expect(generateStructuralQuestions(only, { count: 50 }).filter((q) => templateOf(q) === "import-from")).toEqual([]);
+  });
+  it("still asks about named ES imports", () => {
+    const named = mapOf(
+      ["a.ts", 'import { alpha, beta } from "./x.js";\nexport const a = alpha + beta;'],
+      ["b.ts", 'import { gamma } from "./y.js";\nexport const b = gamma;'],
+    );
+    const questions = generateStructuralQuestions(named, { count: 50 }).filter((q) => templateOf(q) === "import-from");
+    expect(questions).toHaveLength(2);
+  });
+});
+
+describe("one quiz spreads over different subjects (changed Dec 2 after manual test)", () => {
+  // `getDefaultStore` was the subject of 4 questions across quizzes.
+  const store = mapOf([
+    "src/store.js",
+    [
+      "export async function getDefaultStore(a, b) { return a + b }",
+      "export async function openStore(x) { return getDefaultStore(x, 1) }",
+      "export function saveStore(x) { return getDefaultStore(x, 2) }",
+      "export async function loadStore(x) { return getDefaultStore(x, 3) }",
+      "export function closeStore(x) { return x }",
+      "export class Repo { find(id) { return getDefaultStore(id, 0) } list() { return 1 } }",
+    ].join("\n"),
+  ]);
+  /** The subject of a question as its id names it (the `import-from` id has a path and a module, so it has none). */
+  function subjectOfId(q: StructuralQuestion): string | undefined {
+    return templateOf(q) === "import-from" ? undefined : lastName(q.id.slice(q.id.indexOf(":") + 1)).toLowerCase();
+  }
+
+  it("asks about each function or class at most once while other subjects are left (30 seeds)", () => {
+    for (let seed = 0; seed < 30; seed += 1) {
+      const questions = generateStructuralQuestions(store, { count: 5, seed });
+      expect(questions).toHaveLength(5);
+      const subjects = questions.map(subjectOfId);
+      expect(new Set(subjects).size, `seed ${seed}: ${subjects.join(", ")}`).toBe(subjects.length);
+    }
+  });
+  it("still fills the quiz when there are fewer subjects than questions, repeating a subject only then", () => {
+    const small = mapOf(["a.js", "export function helper(x) { return x }"], ["b.js", "export function other(y) { return y }"]);
+    const all = generateStructuralQuestions(small, { count: 50 });
+    expect(all).toHaveLength(4); // export-owner and param-count for each of the two functions
+    expect(new Set(all.slice(0, 2).map(subjectOfId)).size).toBe(2); // the first round has two different subjects
+    for (let count = 0; count <= 4; count += 1) {
+      expect(generateStructuralQuestions(small, { count }).map((q) => q.id)).toEqual(all.slice(0, count).map((q) => q.id));
+    }
+  });
+  it("does not change which questions a retake asks, only the order of the choices (attempt)", () => {
+    const first = generateStructuralQuestions(store, { count: 5, seed: 3, attempt: 0 });
+    const retake = generateStructuralQuestions(store, { count: 5, seed: 3, attempt: 4 });
+    expect(retake.map((q) => q.id)).toEqual(first.map((q) => q.id));
+  });
+});

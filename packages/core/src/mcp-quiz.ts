@@ -15,7 +15,8 @@ export interface PublicQuestion {
   concept: string;
   path: string | null;
   prompt: string;
-  choices: string[] | null;
+  /** Changed Dec 2 after manual test: numbered from 1, so the agent shows these numbers and sends `choiceNumber` back. */
+  choices: { number: number; text: string }[] | null;
 }
 export interface McpQuiz {
   id: string;
@@ -27,7 +28,15 @@ export interface McpQuiz {
 export interface McpQuizStore {
   readonly quizzes: readonly McpQuiz[];
 }
-export type SubmitInput = { quizId: string; questionId: string; choiceIndex?: number; text?: string; grade?: { score: number; feedback: string } };
+/** Exactly one of `choiceNumber` (1-based, as shown), `choiceText` (exact text of a shown choice) or `text` (explain). */
+export type SubmitInput = {
+  quizId: string;
+  questionId: string;
+  choiceNumber?: number;
+  choiceText?: string;
+  text?: string;
+  grade?: { score: number; feedback: string };
+};
 /** What an accepted answer shows. An explain `score` is a whole percent (0-100). */
 export type Reveal =
   | { kind: "choice"; correct: boolean; answer: string }
@@ -58,8 +67,22 @@ export function publicQuestion(item: QuizItem, number: number, total: number): P
     concept: item.concept,
     path: path !== undefined && isSafeRelativePath(path) ? toPlainText(path) : null,
     prompt: toPlainText(item.prompt, { keepNewlines: true }),
-    choices: item.kind === "explain" ? null : item.choices.map((choice) => toPlainText(choice)),
+    choices: item.kind === "explain" ? null : item.choices.map((choice, index) => ({ number: index + 1, text: toPlainText(choice) })),
   };
+}
+
+/**
+ * The 0-based index of the choice the caller means, or undefined when it names none. `choiceNumber` is 1-based; `choiceText`
+ * must equal one shown choice exactly (and only one: repeated texts are ambiguous).
+ */
+function pickedIndex(choices: readonly string[], input: { choiceNumber?: number; choiceText?: string }): number | undefined {
+  if (input.choiceNumber !== undefined) {
+    const number = input.choiceNumber;
+    return Number.isInteger(number) && number >= 1 && number <= choices.length ? number - 1 : undefined;
+  }
+  const shown = choices.map((choice) => toPlainText(choice));
+  const matches = shown.flatMap((text, index) => (text === input.choiceText ? [index] : []));
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 /** Drops sessions idle for more than 60 minutes, then the least recently used ones beyond 4. */
@@ -99,12 +122,13 @@ function percent(score: number): number {
 }
 
 /**
- * Accepts one answer for the current question of a live quiz. Order of checks: exactly one of choiceIndex and text, a live quiz,
+ * Accepts one answer for the current question of a live quiz. Order of checks: exactly one of choiceNumber, choiceText and text, a live quiz,
  * the current question id, the answer form. An explain answer needs `grade`, computed by the caller (keyword grading).
  * Never changes the store it is given; a rejected call returns an error and nothing else.
  */
 export function submitAnswer(store: McpQuizStore, input: SubmitInput, nowMs: number): SubmitResult {
-  if ((input.choiceIndex === undefined) === (input.text === undefined)) return { type: "error", code: "invalid-input" };
+  const given = [input.choiceNumber, input.choiceText, input.text].filter((value) => value !== undefined).length;
+  if (given !== 1) return { type: "error", code: "invalid-input" };
   const live = pruneStore(store, nowMs);
   const quiz = findQuiz(live, input.quizId);
   const question = quiz === undefined ? undefined : currentQuestion(quiz.session);
@@ -126,8 +150,10 @@ export function submitAnswer(store: McpQuizStore, input: SubmitInput, nowMs: num
         modelAnswer: question.rubric?.modelAnswer === undefined ? null : toPlainText(question.rubric.modelAnswer, { keepNewlines: true }),
       };
     } else {
-      if (input.choiceIndex === undefined) return { type: "error", code: "bad-answer" };
-      const answered = answerChoice(quiz.session, input.choiceIndex);
+      if (input.text !== undefined) return { type: "error", code: "bad-answer" };
+      const picked = pickedIndex(question.choices, input);
+      if (picked === undefined) return { type: "error", code: "bad-answer" };
+      const answered = answerChoice(quiz.session, picked);
       session = answered.session;
       reveal = { kind: "choice", correct: answered.correct, answer: toPlainText(question.choices[answered.correctIndex] ?? "") };
     }

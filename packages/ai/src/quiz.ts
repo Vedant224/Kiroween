@@ -49,7 +49,8 @@ export async function generateQuiz(input: QuizInput, deps: ChainDeps): Promise<Q
   if (map?.schemaVersion !== 1) throw new RangeError("the structure map must have schemaVersion 1");
 
   // The structural questions are made first: they validate seed and attempt, and they are the fallback.
-  const structural = generateStructuralQuestions(map, { count: QUIZ_SIZE, seed, attempt });
+  // Ten, not five: `fillQuiz` skips structural questions about a subject the AI questions already cover (changed Dec 2 after manual test).
+  const structural = generateStructuralQuestions(map, { count: QUIZ_SIZE * 2, seed, attempt });
   const unconfigured = deps.config.unconfigured;
 
   const request = { messages: buildQuizMessages(map, files, decision), maxTokens: QUIZ_MAX_TOKENS };
@@ -63,5 +64,6 @@ export async function generateQuiz(input: QuizInput, deps: ChainDeps): Promise<Q
     const questions = fillQuiz(onlyValid(chain.value), validStructural);
     return { questions, servedBy: chain.servedBy, model: chain.model, attempts: chain.attempts, unconfigured };
   }
-  return { questions: structuralItems(validStructural), servedBy: "structural", attempts: chain.attempts, unconfigured };
+  // Valid first, then the first 5 (changed Dec 2 after review): cutting to 5 first lost a slot for every invalid question.
+  return { questions: structuralItems(validStructural.slice(0, QUIZ_SIZE)), servedBy: "structural", attempts: chain.attempts, unconfigured };
 }

@@ -253,6 +253,20 @@ describe("seance review with the hosted API", () => {
     expect(result.lines).toContain("seance review: sending your answers to the Seance API (api.test) for grading; use --offline to grade by keywords");
   });
 
+  // Changed Dec 2 after manual test: a blank answer never reaches the API, and its notice is not printed.
+  it("scores a blank explain answer 0 locally: no /api/grade call and no notice", async () => {
+    const dir = await makeReviewProject([explain]);
+    const net = fakeNet();
+    const { prompter } = scriptedPrompter((entry) => (entry.id.startsWith("consent:") ? "yes" : entry.kind === "text" ? "   " : "1"));
+    const lines: string[] = [];
+    const code = await runReview({ dir }, { cwd: process.cwd(), out: (line) => lines.push(line), prompter, isTTY: true, now: () => NOW, env: URL_ENV, fetch: net.fetch });
+    expect(code).toBe(0);
+    expect(net.calls).toHaveLength(0);
+    expect(lines).toContain("Explanation score: 0%");
+    expect(lines).toContain("No answer was given.");
+    expect(lines.some((line) => line.includes("sending your answers"))).toBe(false);
+  });
+
   it("grades by keywords and sends nothing on No", async () => {
     const dir = await makeReviewProject([explain]);
     const net = fakeNet();

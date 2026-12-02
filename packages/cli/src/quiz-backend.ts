@@ -3,12 +3,14 @@
 import { generateQuiz, gradeExplanation, type ChainConfig, type ClientFactory } from "@seance/ai";
 import {
   AI_LIMITS,
+  BLANK_ANSWER_FEEDBACK,
   DECISIONS_PATH,
   QuizItemSchema,
   decisionPromptText,
   fillQuiz,
   fitQuizFiles,
   generateStructuralQuestions,
+  isBlankAnswer,
   keywordGrade,
   parseGradeResponse,
   parseQuizResponse,
@@ -53,7 +55,7 @@ function explainRubric(item: QuizItem): { keyPoints: string[] } {
 function gradeByKeywords(item: QuizItem, answer: string): { score: number; feedback: string; rough: boolean } {
   const rubric = explainRubric(item);
   if (answer.length > AI_LIMITS.maxAnswerChars) throw new RangeError("the answer is too long");
-  if (answer.trim() === "") return { score: 0, feedback: "No answer was given.", rough: false };
+  if (isBlankAnswer(answer)) return { score: 0, feedback: BLANK_ANSWER_FEEDBACK, rough: false };
   const { score, covered } = keywordGrade(rubric, answer);
   const missing = rubric.keyPoints.filter((_point, index) => !covered.includes(index));
   const head = `Matched ${covered.length} of ${rubric.keyPoints.length} key points by keywords.`;
@@ -101,13 +103,13 @@ function hostedBackend(hosted: HostedApi, warn: (line: string) => void): QuizBac
         return fallback;
       }
       // 1-4 valid questions are topped up with local structural ones, as for the local AI chain; more than 5 are cut to 5 (changed after review).
-      const questions = parsed.questions.length >= QUESTION_COUNT ? parsed.questions.slice(0, QUESTION_COUNT) : fillQuiz(parsed.questions, generateStructuralQuestions(input.map, { count: QUESTION_COUNT, seed: input.seed, attempt: input.attempt }));
+      const questions = parsed.questions.length >= QUESTION_COUNT ? parsed.questions.slice(0, QUESTION_COUNT) : fillQuiz(parsed.questions, generateStructuralQuestions(input.map, { count: QUESTION_COUNT * 2, seed: input.seed, attempt: input.attempt }));
       return { questions, servedBy: parsed.servedBy, ...(parsed.model === undefined ? {} : { model: parsed.model }) };
     },
     grade: async (item, answer) => {
       const text = answer.slice(0, AI_LIMITS.maxAnswerChars);
       explainRubric(item);
-      if (text.trim() === "") return gradeByKeywords(item, text); // a blank answer is a sure 0: nothing is sent
+      if (isBlankAnswer(text)) return gradeByKeywords(item, text); // a blank answer is a sure 0: nothing is sent
       const reply = await hosted.post("/api/grade", { item, answer: text });
       const parsed = reply.ok ? parseGradeResponse(reply.json) : null;
       if (parsed === null) {

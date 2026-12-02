@@ -71,14 +71,14 @@ exports[`generateStructuralQuestions examples (E5) > snapshot of the fixture que
     "answerIndex": 1,
     "choices": [
       "UserService.countAll",
-      "loadUser",
+      "UserService.findUser",
     ],
     "concept": "async-functions",
-    "id": "async-pick:loadUser",
+    "id": "async-pick:UserService.findUser",
     "kind": "mcq",
     "prompt": "In \`project/src/user-service.ts\`, which function is async?",
     "source": {
-      "line": 18,
+      "line": 8,
       "path": "project/src/user-service.ts",
     },
   },
@@ -148,21 +148,6 @@ exports[`generateStructuralQuestions examples (E5) > snapshot of the fixture que
     },
   },
   {
-    "answerIndex": 1,
-    "choices": [
-      "UserService.countAll",
-      "UserService.findUser",
-    ],
-    "concept": "async-functions",
-    "id": "async-pick:UserService.findUser",
-    "kind": "mcq",
-    "prompt": "In \`project/src/user-service.ts\`, which function is async?",
-    "source": {
-      "line": 8,
-      "path": "project/src/user-service.ts",
-    },
-  },
-  {
     "answerIndex": 0,
     "choices": [
       "2",
@@ -177,6 +162,40 @@ exports[`generateStructuralQuestions examples (E5) > snapshot of the fixture que
     "source": {
       "line": 8,
       "path": "project/src/math.ts",
+    },
+  },
+  {
+    "answerIndex": 1,
+    "choices": [
+      "0",
+      "1",
+      "2",
+      "3",
+    ],
+    "concept": "parameters",
+    "id": "param-count:App",
+    "kind": "mcq",
+    "prompt": "How many parameters does \`App\` in \`component.jsx\` take?",
+    "source": {
+      "line": 2,
+      "path": "component.jsx",
+    },
+  },
+  {
+    "answerIndex": 0,
+    "choices": [
+      "0",
+      "1",
+      "2",
+      "3",
+    ],
+    "concept": "parameters",
+    "id": "param-count:main",
+    "kind": "mcq",
+    "prompt": "How many parameters does \`main\` in \`project/src/index.ts\` take?",
+    "source": {
+      "line": 5,
+      "path": "project/src/index.ts",
     },
   },
   {
@@ -214,34 +233,15 @@ exports[`generateStructuralQuestions examples (E5) > snapshot of the fixture que
   {
     "answerIndex": 1,
     "choices": [
-      "0",
-      "1",
-      "2",
-      "3",
+      "UserService.countAll",
+      "loadUser",
     ],
-    "concept": "parameters",
-    "id": "param-count:App",
+    "concept": "async-functions",
+    "id": "async-pick:loadUser",
     "kind": "mcq",
-    "prompt": "How many parameters does \`App\` in \`component.jsx\` take?",
+    "prompt": "In \`project/src/user-service.ts\`, which function is async?",
     "source": {
-      "line": 2,
-      "path": "component.jsx",
-    },
-  },
-  {
-    "answerIndex": 2,
-    "choices": [
-      "project/src/math.ts",
-      "project/src/logger.ts",
-      "project/src/user-service.ts",
-      "component.jsx",
-    ],
-    "concept": "exports",
-    "id": "export-owner:UserService",
-    "kind": "mcq",
-    "prompt": "Which file exports \`UserService\`?",
-    "source": {
-      "line": 5,
+      "line": 18,
       "path": "project/src/user-service.ts",
     },
   },
@@ -263,20 +263,20 @@ exports[`generateStructuralQuestions examples (E5) > snapshot of the fixture que
     },
   },
   {
-    "answerIndex": 3,
+    "answerIndex": 2,
     "choices": [
+      "project/src/math.ts",
       "project/src/logger.ts",
       "project/src/user-service.ts",
-      "project/src/index.ts",
-      "project/src/math.ts",
+      "component.jsx",
     ],
     "concept": "exports",
-    "id": "export-owner:add",
+    "id": "export-owner:UserService",
     "kind": "mcq",
-    "prompt": "Which file exports \`add\`?",
+    "prompt": "Which file exports \`UserService\`?",
     "source": {
-      "line": 2,
-      "path": "project/src/math.ts",
+      "line": 5,
+      "path": "project/src/user-service.ts",
     },
   },
   {
@@ -297,6 +297,23 @@ exports[`generateStructuralQuestions examples (E5) > snapshot of the fixture que
     },
   },
   {
+    "answerIndex": 3,
+    "choices": [
+      "project/src/logger.ts",
+      "project/src/user-service.ts",
+      "project/src/index.ts",
+      "project/src/math.ts",
+    ],
+    "concept": "exports",
+    "id": "export-owner:add",
+    "kind": "mcq",
+    "prompt": "Which file exports \`add\`?",
+    "source": {
+      "line": 2,
+      "path": "project/src/math.ts",
+    },
+  },
+  {
     "answerIndex": 1,
     "choices": [
       "0",
@@ -311,23 +328,6 @@ exports[`generateStructuralQuestions examples (E5) > snapshot of the fixture que
     "source": {
       "line": 8,
       "path": "project/src/user-service.ts",
-    },
-  },
-  {
-    "answerIndex": 0,
-    "choices": [
-      "0",
-      "1",
-      "2",
-      "3",
-    ],
-    "concept": "parameters",
-    "id": "param-count:main",
-    "kind": "mcq",
-    "prompt": "How many parameters does \`main\` in \`project/src/index.ts\` take?",
-    "source": {
-      "line": 5,
-      "path": "project/src/index.ts",
     },
   },
   {

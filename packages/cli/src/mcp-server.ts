@@ -51,8 +51,10 @@ export function createSeanceMcpServer(handlers: McpHandlers, version: string): M
   server.registerTool(
     "submit_answer",
     {
-      description: "Submits the user's answer to the current question: choiceIndex (0-based) for a choice question, text for an explain question. Returns the result, the next question and, after the last answer, the score.",
-      inputSchema: SubmitAnswerInputSchema,
+      description: "Submits the user's answer to the current question: choiceNumber (1-based, the number shown next to the choice) or choiceText (the exact choice text) for a choice question, text for an explain question. Do not send a 0-based index. Returns the result, the next question and, after the last answer, the score.",
+      // Loose on purpose (changed Dec 2 after review): the SDK would answer an unknown key such as `choiceIndex` with its own text.
+      // The handler parses with the strict schema and returns the fixed `invalid-input` text, which names `choiceNumber`.
+      inputSchema: SubmitAnswerInputSchema.loose(),
     },
     async (input) => toResult(await handlers.submitAnswer(input)),
   );

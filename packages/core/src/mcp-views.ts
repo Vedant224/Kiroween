@@ -60,7 +60,8 @@ export function dueReviewsView(cards: Readonly<Record<string, Card>>, today: str
       kind: question.kind === "explain" ? "explain" : "choice",
       path: path !== undefined && isSafeRelativePath(path) ? toPlainText(path) : null,
       prompt: toPlainText(question.prompt, { keepNewlines: true }),
-      choices: question.kind === "explain" ? null : question.choices.map((choice) => toPlainText(choice)),
+      // Numbered from 1 like the quiz tools (changed Dec 2 after manual test), so an agent never shows or counts a 0-based list.
+      choices: question.kind === "explain" ? null : question.choices.map((choice, index) => ({ number: index + 1, text: toPlainText(choice) })),
       addedAt: toPlainText(card.addedAt),
       dueAt: toPlainText(card.dueAt),
       reviews: card.reviews,

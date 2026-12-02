@@ -38,14 +38,20 @@ describe("input schemas (examples)", () => {
     expect(GetDecisionsInputSchema.safeParse({ count: 1.5 }).success).toBe(false);
   });
   it("checks the submit_answer fields", () => {
-    expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, choiceIndex: 0 }).success).toBe(true);
+    expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, choiceNumber: 1 }).success).toBe(true);
+    expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, choiceText: "delta" }).success).toBe(true);
+    // Changed Dec 2 after manual test: the 0-based `choiceIndex` is gone, and 0 is not a choice number.
+    expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, choiceIndex: 0 }).success).toBe(false);
+    expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, choiceNumber: 0 }).success).toBe(false);
+    expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, choiceText: "" }).success).toBe(false);
+    expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, choiceNumber: "1" }).success).toBe(false);
     expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, text: "an answer" }).success).toBe(true);
     expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, questionId: "x".repeat(201) }).success).toBe(false);
     expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, questionId: "" }).success).toBe(false);
     expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, quizId: "mq_XYZ" }).success).toBe(false);
     expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, quizId: "mq_0123456789ABCDEF" }).success).toBe(false);
-    expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, choiceIndex: 10 }).success).toBe(false);
-    expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, choiceIndex: -1 }).success).toBe(false);
+    expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, choiceNumber: 11 }).success).toBe(false);
+    expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, choiceNumber: -1 }).success).toBe(false);
     expect(SubmitAnswerInputSchema.safeParse({ ...validSubmit, text: "x".repeat(AI_LIMITS.maxAnswerChars + 1) }).success).toBe(false);
   });
   it("names exactly five tools, each with a schema", () => {
@@ -60,7 +66,7 @@ describe("M7: submit_answer schema", () => {
     {
       quizId: hex16.map((hex) => `mq_${hex}`),
       questionId: fc.string({ minLength: 1, maxLength: MCP_LIMITS.maxQuestionIdChars }),
-      choiceIndex: fc.integer({ min: 0, max: MCP_LIMITS.maxChoiceIndex }),
+      choiceNumber: fc.integer({ min: 1, max: MCP_LIMITS.maxChoiceNumber }),
       text: fc.string({ maxLength: AI_LIMITS.maxAnswerChars }),
     },
     { requiredKeys: ["quizId", "questionId"] },
@@ -72,12 +78,12 @@ describe("M7: submit_answer schema", () => {
     fc.assert(
       fc.property(
         withinCaps,
-        fc.stringMatching(/^[a-z]{3,8}$/).filter((key) => !["quizId", "questionId", "choiceIndex", "text"].includes(key)),
+        fc.stringMatching(/^[a-z]{3,8}$/).filter((key) => !["quizId", "questionId", "choiceNumber", "choiceText", "text"].includes(key)),
         fc.oneof(
           fc.constant<(input: object) => object>((input) => ({ ...input, questionId: "x".repeat(MCP_LIMITS.maxQuestionIdChars + 1) })),
           fc.constant<(input: object) => object>((input) => ({ ...input, text: "x".repeat(AI_LIMITS.maxAnswerChars + 1) })),
-          fc.constant<(input: object) => object>((input) => ({ ...input, choiceIndex: MCP_LIMITS.maxChoiceIndex + 1 })),
-          fc.constant<(input: object) => object>((input) => ({ ...input, choiceIndex: "0" })),
+          fc.constant<(input: object) => object>((input) => ({ ...input, choiceNumber: MCP_LIMITS.maxChoiceNumber + 1 })),
+          fc.constant<(input: object) => object>((input) => ({ ...input, choiceNumber: "1" })),
           fc.constant<(input: object) => object>((input) => ({ ...input, quizId: 7 })),
         ),
         (input, key, damage) => {

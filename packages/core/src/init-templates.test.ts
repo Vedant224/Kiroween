@@ -270,12 +270,22 @@ describe("hook files and the tutor agent (E8)", () => {
     const named = new Set((agent["prompt"] as string).match(/\b(?:get|start|submit)_[a-z_]+\b/g) ?? []);
     expect([...named].sort()).toEqual([...MCP_TOOL_NAMES].sort());
   });
-  it("tells the tutor the quiz flow: ask one question at a time, pass answers unchanged, reveal nothing early", () => {
+  it("tells the tutor the quiz flow: ask one question at a time, send the number as shown, reveal nothing early", () => {
     const agent = json(".kiro/agents/seance-tutor.json") as Record<string, unknown>;
     const prompt = agent["prompt"] as string;
-    for (const text of ["call start_quiz", "unchanged", "never reveal one before submit_answer returns it", "report the score", "seance review"]) {
+    for (const text of ["call start_quiz", "choiceNumber", "choiceText", "numbered from 1", "never subtract 1", "never reveal one before submit_answer returns it", "report the score", "seance review"]) {
       expect(prompt.toLowerCase(), text).toContain(text.toLowerCase());
     }
+  });
+  // Changed Dec 2 after manual test: the agent used to send the number the user saw as a 0-based `choiceIndex`.
+  it("does not tell the tutor to count from 0 or to send choiceIndex", () => {
+    const prompt = (json(".kiro/agents/seance-tutor.json") as Record<string, unknown>)["prompt"] as string;
+    expect(prompt).not.toMatch(/choiceIndex|from 0|0-based/i);
+  });
+  it("tells the user in the description to pick the agent in the selector", () => {
+    const description = (json(".kiro/agents/seance-tutor.json") as Record<string, unknown>)["description"] as string;
+    expect(description).toContain("agent selector");
+    expect(description).toContain("sub-agent");
   });
   it("keeps a hostile project name inside the JSON string", () => {
     const hostile = cleanAnswerText('x", "model": "evil', 80);

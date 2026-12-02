@@ -3,6 +3,7 @@
 // and never write to stdout. Pure decisions are in @seance/core (mcp-quiz, mcp-views, mcp-tools).
 import { readChainConfig } from "@seance/ai";
 import {
+  BLANK_ANSWER_FEEDBACK,
   DECISIONS_PATH,
   DECISION_LIMITS,
   MCP_LIMITS,
@@ -18,6 +19,7 @@ import {
   findQuiz,
   formatMapSummary,
   formatQuizResult,
+  isBlankAnswer,
   mcpError,
   openQuiz,
   parseDecisionLog,
@@ -57,9 +59,10 @@ export interface McpHandlers {
   submitAnswer(input: unknown): Promise<ToolReply>;
 }
 
-type AnswerInput = { questionId: string; choiceIndex?: number; text?: string };
+type AnswerInput = { questionId: string; choiceNumber?: number; choiceText?: string; text?: string };
 type Grade = { score: number; feedback: string };
-const HOW = "Ask the user this question, then call submit_answer with choiceIndex (0-based) or text.";
+const HOW =
+  "Ask the user this question and show its choices with the numbers from the choices list. Then call submit_answer with choiceNumber (the number the user picked, as shown, starting at 1) or choiceText (the exact text of the choice), or with text for an explain question. Never subtract 1.";
 const NO_PENDING = "no pending quiz; run seance sync after a change";
 const NOTHING_TO_QUIZ = "nothing to quiz on (no readable JS or TS files)";
 
@@ -211,7 +214,9 @@ export function createMcpHandlers(root: string, deps: McpDeps): McpHandlers {
     const current = quiz === undefined ? undefined : currentQuestion(quiz.session);
     if (quiz === undefined || current?.kind !== "explain") return undefined;
     if (input.questionId !== shownQuestionId(quiz.session.outcomes.length + 1)) return undefined;
-    if (input.text === undefined || input.choiceIndex !== undefined) return undefined;
+    if (input.text === undefined || input.choiceNumber !== undefined || input.choiceText !== undefined) return undefined;
+    // A blank answer scores 0 without a backend call (changed Dec 2 after manual test).
+    if (isBlankAnswer(input.text)) return { score: 0, feedback: BLANK_ANSWER_FEEDBACK };
     const graded = await backend.grade(current, input.text);
     return { score: graded.score, feedback: graded.feedback };
   }

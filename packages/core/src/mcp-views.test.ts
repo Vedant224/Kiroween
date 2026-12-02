@@ -92,6 +92,12 @@ describe("M8: dueReviewsView", () => {
     const out = parsed(dueReviewsView({}, "2026-12-01"));
     expect(out).toMatchObject({ due: [], truncated: false, invalid: 0, nextReview: null, hint: "Run seance review in a terminal to review these cards." });
   });
+  it("numbers the choices of a due card from 1 (changed Dec 2 after manual test)", () => {
+    const question = { id: "q", concept: "exports", kind: "mcq", prompt: "P?", source: { path: "src/a.ts" }, origin: "structural", choices: ["a", "b"], answerIndex: 0 };
+    const cards = { "exports:00000001": { ease: 2.5, interval: 1, repetitions: 0, dueAt: "2026-11-01", concept: "exports", question, addedAt: "2026-10-01", reviews: 0 } as Card };
+    const out = parsed(dueReviewsView(cards, "2026-12-01")) as { due: { choices: unknown }[] };
+    expect(out.due[0]?.choices).toEqual([{ number: 1, text: "a" }, { number: 2, text: "b" }]);
+  });
   it("flags truncation when more than 20 cards are due", () => {
     const question = { id: "q", concept: "exports", kind: "mcq", prompt: "P?", source: { path: "src/a.ts" }, origin: "structural", choices: ["a", "b"], answerIndex: 0 };
     const cards: Record<string, Card> = {};

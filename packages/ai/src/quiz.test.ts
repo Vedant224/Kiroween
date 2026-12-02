@@ -114,7 +114,7 @@ describe("generateQuiz examples", () => {
       ({ kind: "mcq", concept, prompt, choices, answer, refs, source: { path } });
     const reply = JSON.stringify({
       questions: [
-        mcq("exports", "Which file exports `alpha`?", ["src/a.ts", "src/b.ts", "src/c.ts"], "src/a.ts", ["alpha"], "src/a.ts"),
+        mcq("exports", "Which file exports `alpha`?", ["src/a.ts", "src/b.ts"], "src/a.ts", ["alpha"], "src/a.ts"), // choices of a name question must be paths of the map (changed Dec 2 after manual test)
         mcq("async-functions", "Is `gamma` async?", ["Yes", "No"], "Yes", ["gamma"], "src/a.ts"),
         mcq("classes", "Which class has the method `open`?", ["Box", "alpha"], "Box", ["open"], "src/a.ts"),
       ],
@@ -128,9 +128,32 @@ describe("generateQuiz examples", () => {
     expect(quiz.questions.every((q) => QuizItemSchema.safeParse(q).success)).toBe(true);
     expect(new Set(quiz.questions.map((q) => q.id)).size).toBe(5);
 
-    // Without AI, only the 3 questions that fit are returned: nothing is invented to reach 5.
+    // Without AI, the invalid questions are dropped first and the next valid ones fill the 5 slots (changed Dec 2 after review).
     const offline = await generateQuiz({ map, files }, { config: readChainConfig({}) });
-    expect(offline.questions).toHaveLength(3);
+    expect(offline.servedBy).toBe("structural");
+    expect(offline.questions).toHaveLength(5);
+    expect(offline.questions.every((q) => QuizItemSchema.safeParse(q).success)).toBe(true);
+    const firstFiveValid = generateStructuralQuestions(map, { count: 10 })
+      .map((q) => ({ ...q, origin: "structural" as const }))
+      .filter((q) => QuizItemSchema.safeParse(q).success)
+      .slice(0, 5);
+    expect(offline.questions).toEqual(firstFiveValid);
+  });
+  // Changed Dec 2 after review: cutting the list to 5 before the schema filter gave 4 questions when one was too long.
+  it("the structural fallback has 5 questions when some of the first 5 are invalid", async () => {
+    const valid = (q: ReturnType<typeof generateStructuralQuestions>[number]) => QuizItemSchema.safeParse({ ...q, origin: "structural" }).success;
+    const files = [{ path: "src/a.ts", content: "export function alpha(a){return beta(a);}\nexport function beta(b){return b;}\nexport async function gamma(c,d){return alpha(c);}\nexport class Box { open(x){return x;} }\n" }];
+    // A 520-character function name in `src/b.ts` makes some of the first 5 structural questions too long for QuizItemSchema.
+    const longName = "y".repeat(520);
+    const longFiles = [...files, { path: "src/b.ts", content: `import { alpha } from "./a";\nexport function delta(a,b){return alpha(a);}\nexport function ${longName}(a){return delta(a,1);}\nexport function zeta(a){return delta(a,2);}\n` }];
+    const longMap = buildStructureMap(longFiles);
+    const candidates = generateStructuralQuestions(longMap, { count: 10 }).filter(valid);
+    const invalidInFirstFive = generateStructuralQuestions(longMap, { count: 5 }).filter((q) => !valid(q)).length;
+    expect(invalidInFirstFive).toBeGreaterThanOrEqual(1); // the test only means something if the first 5 hold an invalid question
+    expect(candidates.length).toBeGreaterThanOrEqual(5);
+    const offline = await generateQuiz({ map: longMap, files: longFiles }, { config: readChainConfig({}) });
+    expect(offline.questions).toHaveLength(5);
+    expect(offline.questions.every((q) => QuizItemSchema.safeParse(q).success)).toBe(true);
   });
 
   it("moves to the next provider when a reply has fewer than 3 valid questions", async () => {

@@ -72,14 +72,17 @@ async function readJson(dir: string): Promise<Record<string, any>> {
 async function playQuiz(h: Harness, wrong: readonly number[]): Promise<Record<string, any>> {
   const started = json(await h.handlers.startQuiz());
   const expected = structuralQuestions();
-  let question = started.question as { id: string; number: number; choices: string[] };
+  let question = started.question as { id: string; number: number; choices: { number: number; text: string }[] };
   let last: Record<string, any> = {};
   for (let number = 1; number <= expected.length; number += 1) {
     const item = expected[number - 1] as QuizItem;
     expect(question.id).toBe(`q${number}`); // opaque: by position, never the internal id (changed after review)
     if (item.kind === "explain") throw new Error("structural quizzes have no explain question");
+    // The tool shows the choices numbered from 1; the answer is sent as the number the user sees (changed Dec 2 after manual test).
+    expect(question.choices.map((choice) => choice.number)).toEqual(item.choices.map((_text, index) => index + 1));
+    expect(question.choices.map((choice) => choice.text)).toEqual(item.choices);
     const pick = wrong.includes(number) ? (item.answerIndex + 1) % item.choices.length : item.answerIndex;
-    last = json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: question.id, choiceIndex: pick }));
+    last = json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: question.id, choiceNumber: pick + 1 }));
     expect(last.result).toEqual({ kind: "choice", correct: !wrong.includes(number), answer: item.choices[item.answerIndex] });
     if (last.next !== null) question = last.next;
   }
@@ -182,27 +185,57 @@ describe("start_quiz", () => {
 });
 
 describe("submit_answer", () => {
-  it("rejects both or neither of choiceIndex and text, and a bad schema", async () => {
+  it("rejects none or several of choiceNumber, choiceText and text, and a bad schema", async () => {
     const h = harness(await makeProject());
     const started = json(await h.handlers.startQuiz());
     const base = { quizId: started.quizId, questionId: started.question.id };
     expect(await h.handlers.submitAnswer({ ...base })).toMatchObject({ ok: false, code: "invalid-input" });
-    expect(await h.handlers.submitAnswer({ ...base, choiceIndex: 0, text: "x" })).toMatchObject({ ok: false, code: "invalid-input" });
-    expect(await h.handlers.submitAnswer({ ...base, choiceIndex: 0, extra: 1 })).toMatchObject({ ok: false, code: "invalid-input" });
+    expect(await h.handlers.submitAnswer({ ...base, choiceNumber: 1, text: "x" })).toMatchObject({ ok: false, code: "invalid-input" });
+    expect(await h.handlers.submitAnswer({ ...base, choiceNumber: 1, extra: 1 })).toMatchObject({ ok: false, code: "invalid-input" });
+    expect(await h.handlers.submitAnswer({ ...base, choiceNumber: 1, choiceText: "x" })).toMatchObject({ ok: false, code: "invalid-input" });
+  });
+  // Changed Dec 2 after manual test: the agent showed choices 1-4 and sent the number as a 0-based `choiceIndex`.
+  it("rejects the old 0-based choiceIndex with a message that names choiceNumber", async () => {
+    const h = harness(await makeProject());
+    const started = json(await h.handlers.startQuiz());
+    const reply = await h.handlers.submitAnswer({ quizId: started.quizId, questionId: started.question.id, choiceIndex: 0 });
+    expect(reply).toMatchObject({ ok: false, code: "invalid-input" });
+    expect(reply.text).toContain("choiceNumber");
+    expect(reply.text).toContain("choiceIndex is no longer accepted");
+    // Nothing was recorded: the same question is still the current one.
+    expect(json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: started.question.id, choiceNumber: 1 })).next.number).toBe(2);
+  });
+  it("grades the number the user saw: the last of the choices is the last choice, and choiceText gives the same result", async () => {
+    const expected = structuralQuestions()[0] as QuizItem;
+    if (expected.kind === "explain") throw new Error("expected a choice question");
+    const lastNumber = expected.choices.length;
+    const byNumber = harness(await makeProject());
+    const startedA = json(await byNumber.handlers.startQuiz());
+    const a = json(await byNumber.handlers.submitAnswer({ quizId: startedA.quizId, questionId: "q1", choiceNumber: lastNumber }));
+    expect(a.result.correct).toBe(lastNumber - 1 === expected.answerIndex);
+    const byText = harness(await makeProject());
+    const startedB = json(await byText.handlers.startQuiz());
+    const b = json(await byText.handlers.submitAnswer({ quizId: startedB.quizId, questionId: "q1", choiceText: expected.choices[lastNumber - 1] }));
+    expect(b.result).toEqual(a.result);
+    // A number above the choices and a text that is not a choice are rejected.
+    const h = harness(await makeProject());
+    const started = json(await h.handlers.startQuiz());
+    expect(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: "q1", choiceNumber: lastNumber + 1 })).toMatchObject({ ok: false, code: "bad-answer" });
+    expect(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: "q1", choiceText: "not a choice" })).toMatchObject({ ok: false, code: "bad-answer" });
   });
   it("names the current question for an out-of-order answer, and does not move on", async () => {
     const h = harness(await makeProject());
     const started = json(await h.handlers.startQuiz());
-    const reply = await h.handlers.submitAnswer({ quizId: started.quizId, questionId: "other", choiceIndex: 0 });
+    const reply = await h.handlers.submitAnswer({ quizId: started.quizId, questionId: "other", choiceNumber: 1 });
     expect(reply).toEqual({ ok: false, code: "wrong-question", text: `seance: answer question ${started.question.id} first` });
-    expect(json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: started.question.id, choiceIndex: 0 })).next.number).toBe(2);
+    expect(json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: started.question.id, choiceNumber: 1 })).next.number).toBe(2);
   });
   it("returns unknown-quiz for an unknown id and bad-answer for a text answer to a choice question", async () => {
     const h = harness(await makeProject());
     const started = json(await h.handlers.startQuiz());
-    expect(await h.handlers.submitAnswer({ quizId: "mq_ffffffffffffffff", questionId: "x", choiceIndex: 0 })).toMatchObject({ ok: false, code: "unknown-quiz" });
+    expect(await h.handlers.submitAnswer({ quizId: "mq_ffffffffffffffff", questionId: "x", choiceNumber: 1 })).toMatchObject({ ok: false, code: "unknown-quiz" });
     expect(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: started.question.id, text: "words" })).toMatchObject({ ok: false, code: "bad-answer" });
-    expect(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: started.question.id, choiceIndex: 9 })).toMatchObject({ ok: false, code: "bad-answer" });
+    expect(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: started.question.id, choiceNumber: 10 })).toMatchObject({ ok: false, code: "bad-answer" });
   });
   it("grades an explain question by keywords and reveals its rubric after the answer", async () => {
     const explain: QuizItem = {
@@ -223,6 +256,26 @@ describe("submit_answer", () => {
     const done = json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: "q1", text: "it creates a UserService and passes the id to findUser" }));
     expect(done.result).toMatchObject({ kind: "explain", score: 100, keyPoints: ["creates a UserService", "passes the id to findUser"], modelAnswer: "It makes a UserService and calls findUser." });
     expect(done.final).toMatchObject({ score: 100, saved: true });
+  });
+  // Changed Dec 2 after manual test: a blank explain answer scores 0 with a fixed feedback and calls no grader.
+  it("scores a blank or whitespace-only explain answer 0 with No answer was given.", async () => {
+    const explain: QuizItem = {
+      id: "p0",
+      concept: "data-flow",
+      kind: "explain",
+      prompt: "Explain what loadUser does with the id.",
+      source: { path: "src/user-service.ts" },
+      origin: "ai",
+      rubric: { keyPoints: ["creates a UserService", "passes the id to findUser"] },
+    };
+    for (const blank of ["", "   ", "\n\t \u00a0"]) {
+      const state = { schemaVersion: 1, pendingQuiz: { id: PENDING_ID, createdAt: "2026-11-29T09:00:00.000Z", commit: null, uncommitted: true, files: ["README.md"], questions: [explain] }, cards: {} };
+      const h = harness(await makeProject({ state, files: { "README.md": "# hi" } }));
+      const started = json(await h.handlers.startQuiz());
+      const done = json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: "q1", text: blank }));
+      expect(done.result).toMatchObject({ kind: "explain", score: 0, feedback: "No answer was given." });
+      expect(done.final).toMatchObject({ score: 0 });
+    }
   });
 });
 
@@ -263,7 +316,7 @@ describe("a full quiz", () => {
     const spy = spyOps();
     const h = harness(dir, { fs: spy.ops });
     const started = json(await h.handlers.startQuiz());
-    await h.handlers.submitAnswer({ quizId: started.quizId, questionId: started.question.id, choiceIndex: 0 });
+    await h.handlers.submitAnswer({ quizId: started.quizId, questionId: started.question.id, choiceNumber: 1 });
     expect(spy.renames).toEqual([]);
     expect(await readFile(join(dir, STATE), "utf8")).toBe(before);
   });
@@ -319,7 +372,7 @@ describe("a full quiz", () => {
     let reply: Record<string, any> = {};
     let question = started.question;
     for (let n = 0; n < 5; n += 1) {
-      reply = json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: question.id, choiceIndex: 0 }));
+      reply = json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: question.id, choiceNumber: 1 }));
       if (reply.next !== null) question = reply.next;
     }
     expect(reply.final).toMatchObject({ saved: false, note: "state-invalid" });
@@ -328,7 +381,7 @@ describe("a full quiz", () => {
     const dir = await makeProject();
     const h = harness(dir);
     const last = await playQuiz(h, []);
-    expect(await h.handlers.submitAnswer({ quizId: last.quizId, questionId: last.questionId, choiceIndex: 0 })).toMatchObject({ ok: false, code: "unknown-quiz" });
+    expect(await h.handlers.submitAnswer({ quizId: last.quizId, questionId: last.questionId, choiceNumber: 1 })).toMatchObject({ ok: false, code: "unknown-quiz" });
   });
 });
 
@@ -398,9 +451,9 @@ describe("opaque question ids (changed after review)", () => {
       // A short answer such as "1" is inside any id, so the containment check is only for function names.
       if (item.id.startsWith("async-pick:") && !shown.prompt.includes(correct)) for (const text of strings) expect(text).not.toContain(correct);
       // The error for the internal id names only the opaque id.
-      const wrong = await h.handlers.submitAnswer({ quizId: started.quizId, questionId: item.id, choiceIndex: 0 });
+      const wrong = await h.handlers.submitAnswer({ quizId: started.quizId, questionId: item.id, choiceNumber: 1 });
       expect(wrong).toEqual({ ok: false, code: "wrong-question", text: `seance: answer question q${index + 1} first` });
-      reply = json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: `q${index + 1}`, choiceIndex: 0 }));
+      reply = json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: `q${index + 1}`, choiceNumber: 1 }));
     }
     expect(reply.next).toBeNull();
   });
@@ -423,16 +476,16 @@ describe("a failed finish can be retried (changed after review)", () => {
     const expected = structuralQuestions();
     const started = json(await h.handlers.startQuiz());
     for (let number = 1; number < expected.length; number += 1) {
-      json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: `q${number}`, choiceIndex: 0 }));
+      json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: `q${number}`, choiceNumber: 1 }));
     }
     const lastId = `q${expected.length}`;
     armed = 0;
-    expect(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: lastId, choiceIndex: 0 })).toMatchObject({ ok: false, code: "internal" });
+    expect(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: lastId, choiceNumber: 1 })).toMatchObject({ ok: false, code: "internal" });
     armed = -1;
     expect(spy.renames).toEqual([]); // nothing written by the failed call
-    const retry = json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: lastId, choiceIndex: 0 }));
+    const retry = json(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: lastId, choiceNumber: 1 }));
     expect(retry.final).toMatchObject({ saved: true });
     expect(spy.renames.filter((path) => path.endsWith("state.json"))).toHaveLength(1);
-    expect(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: lastId, choiceIndex: 0 })).toMatchObject({ ok: false, code: "unknown-quiz" });
+    expect(await h.handlers.submitAnswer({ quizId: started.quizId, questionId: lastId, choiceNumber: 1 })).toMatchObject({ ok: false, code: "unknown-quiz" });
   });
 });

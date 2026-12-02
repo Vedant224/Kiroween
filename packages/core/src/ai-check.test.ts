@@ -1,12 +1,13 @@
 // Tests for ai-check.ts: examples E7 and E9 (fence), properties P7, P8, P11 for the quiz checks, and P10 plus grade examples.
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { checkAiQuiz, checkGrade, extractJson, fillQuiz, keyTerms, keywordGrade, mapNames } from "./ai-check.js";
+import { checkAiQuiz, checkGrade, extractJson, fillQuiz, isBlankAnswer, keyTerms, keywordGrade, mapNames } from "./ai-check.js";
 import { QuizItemSchema } from "./ai-schemas.js";
 import { generateStructuralQuestions } from "./structural-questions.js";
 import { buildStructureMap } from "./structure-map.js";
 import { scoreQuiz } from "./scoring.js";
 import { arbProject, toSourceFiles } from "./test-support/arb-project.js";
+import { subjectKey } from "./quiz-subjects.js";
 import { fixtureMap, validQuestions, validQuizJson } from "./test-support/ai-fixtures.js";
 
 const opts = { seed: 0, attempt: 0 };
@@ -146,6 +147,89 @@ describe("checkAiQuiz grounding (changed after review)", () => {
 
   it("does not check names without backticks (open question 23)", () => {
     expect(isKept({ ...base(), prompt: "Does `add` call deleteUser?" })).toBe(true);
+  });
+
+  // Changed Dec 2 after manual test: an AI question offered `Number.isInteger`, a JavaScript built-in, as a choice.
+  describe("choices of a name question must be names or paths of the map", () => {
+    const callGraph = (choices: string[], answer: string, concept = "call-graph") => ({
+      kind: "mcq",
+      concept,
+      prompt: "Which function calls `add`?",
+      choices,
+      answer,
+      refs: ["add"],
+      source: { path: "src/math.ts", line: 2 },
+    });
+    it("drops a call-graph question with a JavaScript built-in as a choice", () => {
+      expect(isKept(callGraph(["multiply", "square", "add"], "multiply"))).toBe(true);
+      expect(isKept(callGraph(["multiply", "square", "Number.isInteger"], "multiply"))).toBe(false);
+      expect(isKept(callGraph(["Number.isInteger", "square", "add"], "Number.isInteger"))).toBe(false);
+      expect(isKept(callGraph(["multiply", "console.log", "add"], "add"))).toBe(false);
+    });
+    it("applies to call-graph, classes, exports, imports and async-functions, and checks every choice", () => {
+      for (const concept of ["call-graph", "classes", "exports", "imports", "async-functions"]) {
+        expect(isKept(callGraph(["multiply", "square", "add"], "add", concept)), concept).toBe(true);
+        expect(isKept(callGraph(["multiply", "square", "parseInt"], "add", concept)), concept).toBe(false);
+      }
+    });
+    it("accepts a path, a method written `Class.method`, an import source, and a name in backticks or with ()", () => {
+      expect(isKept(callGraph(["src/math.ts", "src/logger.ts", "src/index.ts"], "src/math.ts", "exports"))).toBe(true);
+      expect(isKept(callGraph(["UserService.findUser", "add", "square"], "add", "classes"))).toBe(true);
+      expect(isKept(callGraph(["./logger", "./math", "add"], "add", "imports"))).toBe(true);
+      expect(isKept(callGraph(["`add`", "multiply()", "square"], "`add`"))).toBe(true);
+    });
+    it("allows the answer words of a yes/no question", () => {
+      expect(isKept({ ...callGraph(["Yes", "No"], "Yes", "async-functions"), prompt: "Is `add` async?" })).toBe(true);
+      expect(isKept({ ...callGraph(["True", "Maybe"], "True", "async-functions"), prompt: "Is `add` async?" })).toBe(false);
+    });
+    it("leaves other concepts and what-if questions alone", () => {
+      expect(isKept(callGraph(["1", "2", "3"], "2", "parameters"))).toBe(true);
+      const whatIf = { ...callGraph(["It returns NaN", "It throws a TypeError"], "It returns NaN"), kind: "what-if", concept: "parameters" };
+      const q = validQuestions();
+      expect(okItems([q[0], q[1], q[2], whatIf, q[4]])).toHaveLength(5); // it replaces the valid what-if question
+    });
+    // Changed Dec 2 after review: a what-if of these concepts could offer a built-in as a choice just like an mcq.
+    it("also checks the choices of a what-if question of the five name concepts", () => {
+      const whatIf = (choices: string[], answer: string) => ({ ...callGraph(choices, answer), kind: "what-if", prompt: "What if `add` were removed: which function breaks?" });
+      // The what-if goes first and replaces the fixture's own what-if, because a quiz keeps only one.
+      const whatIfKept = (candidate: unknown) => {
+        const q = validQuestions();
+        return okItems([candidate, q[1], q[2], q[4]]).length === 4;
+      };
+      expect(whatIfKept(whatIf(["multiply", "square", "add"], "multiply"))).toBe(true);
+      expect(whatIfKept(whatIf(["multiply", "square", "Number.isInteger"], "multiply"))).toBe(false);
+      expect(whatIfKept(whatIf(["It returns NaN", "It throws a TypeError"], "It returns NaN"))).toBe(false);
+    });
+    it("allows plain integers and none as choices", () => {
+      expect(isKept(callGraph(["0", "1", "2"], "1"))).toBe(true);
+      expect(isKept(callGraph(["None", "multiply", "square"], "None"))).toBe(true);
+      expect(isKept(callGraph(["none", "NONE2", "square"], "none"))).toBe(false);
+      expect(isKept(callGraph(["1.5", "2", "3"], "2"))).toBe(false);
+      expect(isKept(callGraph(["-1", "2", "3"], "2"))).toBe(false);
+      const q = validQuestions();
+      const countWhatIf = { ...callGraph(["1", "2", "3"], "2"), kind: "what-if", prompt: "What if `add` ran twice: how many calls?" };
+      expect(okItems([countWhatIf, q[1], q[2], q[4]])).toHaveLength(4);
+    });
+  });
+
+  // Changed Dec 2 after manual test: two questions in one quiz were both "which function calls `getDefaultStore`?".
+  it("drops a second AI question about the same concept and subject name", () => {
+    const q = validQuestions();
+    const again = { ...(q[0] as Record<string, unknown>), prompt: "Name the file that exports `add`.", choices: ["src/logger.ts", "src/math.ts", "src/index.ts"], answer: "src/math.ts" };
+    const items = okItems([q[0], again, q[1], q[3], q[4]]);
+    expect(items.map((item) => item.prompt)).toEqual([q[0]?.["prompt"], q[1]?.["prompt"], q[3]?.["prompt"], q[4]?.["prompt"]]);
+    // The same name under another concept is another question.
+    const other = { ...again, concept: "call-graph", choices: ["multiply", "square", "add"], answer: "add" };
+    expect(okItems([q[0], other, q[1], q[3], q[4]])).toHaveLength(5);
+  });
+  it("fillQuiz skips a structural question whose concept and subject the quiz already has", () => {
+    const ai = okItems().slice(0, 3); // exports `add`, imports `./logger` (no subject), classes `UserService`
+    const structural = generateStructuralQuestions(fixtureMap, { count: 50, seed: 1 });
+    expect(structural.some((q) => subjectKey(q) === subjectKey(ai[0] as (typeof ai)[number]))).toBe(true); // the test is not empty
+    const filled = fillQuiz(ai, structural);
+    const keys = filled.map((item) => subjectKey(item)).filter((key): key is string => key !== undefined);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(filled).toHaveLength(5);
   });
 
   it("drops an explain question when a key point has no key terms (`it is the one`)", () => {
@@ -350,6 +434,29 @@ describe("keyTerms", () => {
   });
 });
 
+// Changed Dec 2 after review: a blank answer is one with nothing visible, not only whitespace and zero-width spaces.
+describe("isBlankAnswer", () => {
+  it.each([
+    ["empty", ""],
+    ["spaces and a newline", "  \n\t "],
+    ["a no-break space", "\u00a0"],
+    ["a zero-width space", "\u200b"],
+    ["a soft hyphen", "\u00ad"],
+    ["a function-application mark", "\u2061"],
+    ["a right-to-left override", "\u202e"],
+    ["a Hangul filler", "\u3164"],
+    ["a variation selector", "\ufe0f"],
+    ["a control character", "\u0007"],
+    ["a mix of them all", " \u200b\u00ad\u2061\u202e\u3164\ufe0f\u034f\u115f\u1160 "],
+  ])("treats %s as blank", (_name, answer) => {
+    expect(isBlankAnswer(answer)).toBe(true);
+  });
+  it("does not treat a real answer as blank, even with invisible characters in it", () => {
+    expect(isBlankAnswer("it saves the file")).toBe(false);
+    expect(isBlankAnswer("\u200bit saves\u00ad the file\ufe0f")).toBe(false);
+    expect(isBlankAnswer("0")).toBe(false);
+  });
+});
 describe("keywordGrade", () => {
   it("covers a key point when the answer has at least half of its key terms", () => {
     // "creates a UserService": terms {creates->create, userservice}; "passes the id to findUser": {passe, finduser}

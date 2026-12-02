@@ -69,10 +69,32 @@ export function readProgress(pending: PendingQuiz | undefined): QuizProgress {
   return lastResult === undefined ? { attempts } : { attempts, lastResult };
 }
 
-/** `{concept}:{8 hex}` from the path, kind and prompt (not the id, which repeats across AI quizzes, and not the choice order). */
+/** The trimmed text of the correct choice, or "" for an explain question. Not the index, so a reshuffle does not change it. */
+function correctAnswerText(item: object): string {
+  const { choices, answerIndex } = item as { choices?: readonly string[]; answerIndex?: number }; // an explain question has neither
+  if (choices === undefined || answerIndex === undefined) return "";
+  return (choices[answerIndex] ?? "").replace(/\s+/g, " ").trim();
+}
+/**
+ * `{concept}:{8 hex}` from the path, kind, prompt and correct answer text (not the id, which repeats across AI quizzes, and
+ * not the choice order). The answer is part of the key since Dec 2 (changed after review): the same prompt with another
+ * correct answer is another question. An explain question has no answer text, so its key is the same as before.
+ */
 export function cardKey(item: QuizItem): string {
-  const hash = fnv1a32(`${item.source?.path ?? ""}\n${item.kind}\n${item.prompt}`).toString(16).padStart(8, "0");
-  return `${item.concept}:${hash}`;
+  const answer = correctAnswerText(item);
+  const text = `${item.source?.path ?? ""}\n${item.kind}\n${item.prompt}${answer === "" ? "" : `\n${answer}`}`;
+  return `${item.concept}:${fnv1a32(text).toString(16).padStart(8, "0")}`;
+}
+
+/**
+ * `{concept}|{prompt with whitespace collapsed}|{correct answer text}`: two questions with the same value are the same
+ * question for review (changed Dec 2 after manual test: the same prompt came back as a second card because its source
+ * line or kind differed). The correct answer is part of the key (changed Dec 2 after review): "Which function calls
+ * `save`?" asked about two different files has two answers and needs two cards. An explain question has no choice, so its
+ * answer part is empty. The text is the trimmed choice, so a reshuffled choice order gives the same key.
+ */
+export function promptKey(item: Pick<QuizItem, "concept" | "prompt"> & { choices?: readonly string[]; answerIndex?: number }): string {
+  return `${item.concept}|${item.prompt.replace(/\s+/g, " ").trim()}|${correctAnswerText(item)}`;
 }
 
 /** The seed of a quiz: from the pending quiz id, else from the picked paths. */
@@ -146,9 +168,15 @@ export function applyQuizResult(state: SeanceState, record: QuizRecord): QuizApp
   const updated: string[] = [];
   let notAdded = 0;
   const handled = new Set<string>();
+  // The card each question text already has. A new card is never added for such a question: the existing card is updated instead.
+  const keyByPrompt = new Map<string, string>();
+  for (const existing of Object.keys(cards)) {
+    const card = validCard(cards, existing);
+    if (card !== undefined && !keyByPrompt.has(promptKey(card.question))) keyByPrompt.set(promptKey(card.question), existing);
+  }
   record.session.questions.forEach((item, index) => {
     const outcome = record.session.outcomes[index];
-    const key = cardKey(item);
+    const key = keyByPrompt.get(promptKey(item)) ?? cardKey(item);
     if (outcome === undefined || handled.has(key)) return;
     handled.add(key);
     const quality = qualityFor(outcome);
@@ -172,6 +200,7 @@ export function applyQuizResult(state: SeanceState, record: QuizRecord): QuizApp
       notAdded += 1;
       return;
     }
+    keyByPrompt.set(promptKey(item), key);
     added.push(key);
   });
   return { state: next, added, updated, notAdded };

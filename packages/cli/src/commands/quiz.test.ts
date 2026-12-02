@@ -229,7 +229,9 @@ describe("Q5: no terminal or a bad state file", () => {
 describe("Q6: hostile model text", () => {
   it("prints and prompts only plain text", async () => {
     const hostile = validAiQuestions();
-    hostile[0] = { ...hostile[0], prompt: "Which file exports `add`?\x1b[2J\u202e", choices: ["src/math.ts\u202e", "src/logger.ts", "src/index.ts"], answer: "src/math.ts\u202e" };
+    // Choices of a name question must be names of the map, so the hostile choices go on the what-if question (changed Dec 2 after manual test).
+    hostile[0] = { ...hostile[0], prompt: "Which file exports `add`?\x1b[2J\u202e" };
+    hostile[3] = { ...hostile[3], choices: ["The error reaches the caller of loadUser\u202e", "loadUser quietly returns null\x1b[2J"], answer: "The error reaches the caller of loadUser\u202e" };
     const ai = fakeAi({ quizReply: JSON.stringify({ questions: hostile }), gradeReply: JSON.stringify({ covered: [0, 1, 2], feedback: "Nice\x1b[2J\u202e work\x07" }) });
     const dir = await makeProject();
     const result = await run(dir, { env: { ...FAKE_KEY_ENV }, ai, decide: (asked) => (asked.kind === "text" ? GOOD_ANSWER : "0") });
@@ -369,7 +371,20 @@ describe("other cases", () => {
     expect(lines.some((line) => line.includes("sending code"))).toBe(false);
     expect(ai.calls.map((c) => c.kind)).toEqual(["grade"]);
     expect(order.filter((entry) => entry !== "out")).toEqual(["notice", "call:grade"]);
-  });  it("prints no grading notice with --offline or without keys when only stored questions exist", async () => {
+  });
+  // Changed Dec 2 after manual test: a blank answer is scored 0 here, so no notice is printed and no provider is called.
+  it("scores a blank explain answer 0 without the grading notice or a provider call", async () => {
+    const ai = fakeAi({ gradeReply: GRADE_REPLY });
+    const dir = await makeProject({ files: { "README.md": "# hi\n" }, state: storedExplainState() });
+    const result = await run(dir, { env: { ...FAKE_KEY_ENV }, ai, decide: (asked) => (asked.kind === "text" ? "  \n " : "0") });
+    expect(result.code).toBe(0);
+    expect(ai.calls).toEqual([]);
+    expect(ai.clients).toBe(0);
+    expect(result.lines).toContain("Explanation score: 0%");
+    expect(result.lines).toContain("No answer was given.");
+    expect(result.lines.some((line) => line.includes("sending"))).toBe(false);
+  });
+  it("prints no grading notice with --offline or without keys when only stored questions exist", async () => {
     const dir = await makeProject({ files: { "README.md": "# hi\n" }, state: storedExplainState() });
     const ai = fakeAi({ gradeReply: GRADE_REPLY });
     const offline = await run(dir, { options: { offline: true }, env: { ...FAKE_KEY_ENV }, ai, decide: (asked) => (asked.kind === "text" ? GOOD_ANSWER : "0") });

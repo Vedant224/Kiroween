@@ -6,7 +6,9 @@ import type { QuizItem } from "./ai-schemas.js";
 import type { QuizResponse } from "./api-schemas.js";
 import { QUIZ_SIZE, assembleQuiz } from "./quiz-assembly.js";
 import { buildStructureMap } from "./structure-map.js";
-import { fixtureFiles, fixtureMap } from "./test-support/ai-fixtures.js";
+import { subjectKey } from "./quiz-subjects.js";
+import { checkAiQuiz } from "./ai-check.js";
+import { fixtureFiles, fixtureMap, validQuizJson } from "./test-support/ai-fixtures.js";
 import { arbQuiz } from "./test-support/arb-quiz.js";
 import { arbProject, toSourceFiles } from "./test-support/arb-project.js";
 
@@ -35,6 +37,18 @@ describe("assembleQuiz examples", () => {
     expect(quiz).toMatchObject({ servedBy: "gemini", model: "gemini-test", local: false });
   });
 
+  // Changed Dec 2 after manual test: an AI question and a structural top-up asked about the same function.
+  it("a topped-up quiz has no two questions about the same concept and subject (20 seeds)", () => {
+    const checked = checkAiQuiz(validQuizJson(), fixtureMap, { seed: 0, attempt: 0 });
+    if (!checked.ok) throw new Error("fixture quiz must be valid");
+    const reply: QuizResponse = { questions: checked.value.slice(0, 3), servedBy: "gemini" };
+    for (let seed = 0; seed < 20; seed += 1) {
+      const quiz = assembleQuiz(reply, fixtureMap, { seed, attempt: 0 });
+      const keys = quiz.questions.map((q) => subjectKey(q)).filter((key): key is string => key !== undefined);
+      expect(new Set(keys).size, `seed ${seed}`).toBe(keys.length);
+      expect(quiz.questions.length).toBeGreaterThanOrEqual(3);
+    }
+  });
   it("tops up a short reply with structural questions", () => {
     const [first] = fc.sample(arbQuiz, 1)[0]!;
     const reply: QuizResponse = { questions: repath([first!], "src/math.ts"), servedBy: "nvidia" };

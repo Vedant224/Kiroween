@@ -1,6 +1,7 @@
 // Structural questions: turns a structure map into multiple-choice quiz questions with no AI.
 // Pure and deterministic: the same map and options always give the same questions.
 import { MAX_MENTIONED_NAMES } from "./map-basics.js";
+import { normalizeSubject } from "./quiz-subjects.js";
 import type { ClassEntry, FileEntry, FunctionEntry, MethodEntry, StructureMap } from "./structure-map.js";
 
 /** The skill a question tests. These tags become SM-2 card names, so do not rename them. */
@@ -93,8 +94,8 @@ interface ImportPair {
   path: string;
   source: string;
   line: number;
-  names: Set<string>; // imported names and the default name
-  everything: Set<string>; // the same plus the namespace name
+  names: Set<string>; // named imports only: `import { a }` and `const { a } = require(...)` (changed Dec 2 after manual test)
+  everything: Set<string>; // every local name this file takes from the module: named, default and namespace
 }
 
 interface Owner {
@@ -231,10 +232,8 @@ function groupImports(files: FileEntry[]): Map<string, ImportPair> {
         pair.names.add(name);
         pair.everything.add(name);
       }
-      if (imp.defaultName !== undefined) {
-        pair.names.add(imp.defaultName);
-        pair.everything.add(imp.defaultName);
-      }
+      // A default, namespace or whole-module `require` name is the module itself (`const fs = require("fs")`), so it is never an answer.
+      if (imp.defaultName !== undefined) pair.everything.add(imp.defaultName);
       if (imp.namespace !== undefined) pair.everything.add(imp.namespace);
     }
   }
@@ -316,6 +315,8 @@ function buildContext(map: StructureMap, seed: number, attempt: number): Context
 /** A question that can be built later: the id is known, the choices are made only in `build`. */
 interface Candidate {
   id: string;
+  /** What the question is about (a normalised function, class or export name), so one quiz spreads over different subjects. */
+  subject?: string;
   build: () => StructuralQuestion | undefined;
 }
 
@@ -375,7 +376,7 @@ function callerCandidates(ctx: Context): Candidate[] {
   const candidates: Candidate[] = [];
   for (const [callee, callers] of ctx.calleeToCallers) {
     const id = `caller:${callee}`;
-    candidates.push({ id, build: () => buildCaller(ctx, id, callee, callers) });
+    candidates.push({ id, subject: normalizeSubject(callee), build: () => buildCaller(ctx, id, callee, callers) });
   }
   return candidates;
 }
@@ -414,7 +415,7 @@ function classMethodCandidates(ctx: Context): Candidate[] {
   for (const { path, cls } of ctx.classes) {
     if (cls.methods.length === 0 || ctx.classNameCounts.get(cls.name) !== 1) continue;
     const id = `class-method:${cls.name}`;
-    candidates.push({ id, build: () => buildClassMethod(ctx, id, path, cls) });
+    candidates.push({ id, subject: normalizeSubject(cls.name), build: () => buildClassMethod(ctx, id, path, cls) });
   }
   return candidates;
 }
@@ -469,8 +470,10 @@ function buildClassMethod(ctx: Context, id: string, path: string, cls: ClassEntr
 
 /**
  * import-from (concept: imports). "Which of these does `file` import from `module`?"
- * Subject: a (file, module) pair with at least one imported name.
- * Wrong answers: names imported by other pairs, minus every name this file takes from this module.
+ * Subject: a (file, module) pair with at least one named import (`import { a } from`, `const { a } = require(...)`).
+ * A default, namespace or whole-module `require` name is never asked about (changed Dec 2 after manual test: for
+ * `const fs = require("fs")` the answer was "fs", the module itself).
+ * Wrong answers: named imports of other pairs, minus every name this file takes from this module.
  */
 function importFromCandidates(ctx: Context): Candidate[] {
   const candidates: Candidate[] = [];
@@ -514,7 +517,7 @@ function exportOwnerCandidates(ctx: Context): Candidate[] {
     const owner = owners[0];
     if (owners.length !== 1 || !owner) continue;
     const id = `export-owner:${name}`;
-    candidates.push({ id, build: () => buildExportOwner(ctx, id, name, owner) });
+    candidates.push({ id, subject: normalizeSubject(name), build: () => buildExportOwner(ctx, id, name, owner) });
   }
   return candidates;
 }
@@ -547,7 +550,7 @@ function asyncPickCandidates(ctx: Context): Candidate[] {
   for (const f of ctx.pool) {
     if (!f.async) continue;
     const id = `async-pick:${f.display}`;
-    candidates.push({ id, build: () => buildAsyncPick(ctx, id, f) });
+    candidates.push({ id, subject: normalizeSubject(f.display), build: () => buildAsyncPick(ctx, id, f) });
   }
   return candidates;
 }
@@ -578,7 +581,7 @@ function paramCountCandidates(ctx: Context): Candidate[] {
   for (const f of ctx.pool) {
     if (!f.plainParams) continue;
     const id = `param-count:${f.display}`;
-    candidates.push({ id, build: () => buildParamCount(ctx, id, f) });
+    candidates.push({ id, subject: normalizeSubject(f.display), build: () => buildParamCount(ctx, id, f) });
   }
   return candidates;
 }
@@ -617,25 +620,38 @@ const TEMPLATE_ORDER: ((ctx: Context) => Candidate[])[] = [
  * Inside a template the candidates are ordered by the hash of their id. Questions are built one at
  * a time and only until `count` exist; a candidate that cannot be built is skipped. The sequence
  * does not depend on `count`, so a longer quiz always starts with the shorter one (req 2.12).
+ *
+ * Spread over subjects (changed Dec 2 after manual test: one function was the subject of 4 questions): the first
+ * pass skips a candidate whose subject name an earlier question already used. Only when no template has a candidate
+ * left on those terms does a second pass take the skipped ones, with the same round-robin. The two passes make one
+ * fixed sequence, so the prefix rule above still holds.
  */
 function pickQuestions(ctx: Context, count: number): StructuralQuestion[] {
   const result: StructuralQuestion[] = [];
   if (count === 0) return result;
   const queues = TEMPLATE_ORDER.map((candidatesOf) => ({
     list: sortByHash(candidatesOf(ctx), (c) => c.id, ctx.hash),
-    next: 0,
+    done: new Set<number>(), // candidates already built or found unbuildable
   }));
-  let madeOne = true;
-  while (madeOne && result.length < count) {
-    madeOne = false;
-    for (const queue of queues) {
-      if (result.length >= count) break;
-      while (queue.next < queue.list.length) {
-        const question = queue.list[queue.next++]?.build();
-        if (question) {
-          result.push(question);
-          madeOne = true;
-          break;
+  const usedSubjects = new Set<string>();
+  for (const spread of [true, false]) {
+    let madeOne = true;
+    while (madeOne && result.length < count) {
+      madeOne = false;
+      for (const queue of queues) {
+        if (result.length >= count) break;
+        for (let index = 0; index < queue.list.length; index += 1) {
+          const candidate = queue.list[index];
+          if (candidate === undefined || queue.done.has(index)) continue;
+          if (spread && candidate.subject !== undefined && usedSubjects.has(candidate.subject)) continue;
+          queue.done.add(index);
+          const question = candidate.build();
+          if (question) {
+            result.push(question);
+            if (candidate.subject !== undefined) usedSubjects.add(candidate.subject);
+            madeOne = true;
+            break;
+          }
         }
       }
     }

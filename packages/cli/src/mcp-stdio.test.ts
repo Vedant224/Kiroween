@@ -46,7 +46,7 @@ describe("seance mcp over stdio (built CLI)", () => {
       let last: { final?: { saved: boolean; score: number } } = {};
       let answered = 0;
       while (question !== null) {
-        const answer = question.kind === "explain" ? { text: "an answer" } : { choiceIndex: 0 };
+        const answer = question.kind === "explain" ? { text: "an answer" } : { choiceNumber: 1 };
         const reply = await client.callTool({ name: "submit_answer", arguments: { quizId: started.quizId, questionId: question.id, ...answer } });
         expect(reply.isError).toBeUndefined();
         last = JSON.parse(textOf(reply)) as typeof last & { next: { id: string; kind: string } | null };

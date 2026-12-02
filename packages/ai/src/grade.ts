@@ -1,6 +1,6 @@
 // gradeExplanation: scores a student's written explanation against the question's rubric.
 // The AI only says which key points the answer covers; we compute the score. With no AI, a keyword match is used.
-import { AI_LIMITS, buildGradeMessages, checkGrade, keywordGrade } from "@seance/core";
+import { AI_LIMITS, BLANK_ANSWER_FEEDBACK, buildGradeMessages, checkGrade, isBlankAnswer, keywordGrade } from "@seance/core";
 import type { QuizItem, Rubric } from "@seance/core";
 import { runChain } from "./chain.js";
 import type { Attempt, ChainDeps } from "./chain.js";
@@ -49,8 +49,8 @@ export async function gradeExplanation(question: QuizItem, answerText: string, d
   const rubric = checkInput(question, answerText);
 
   // A blank answer is a sure 0, so no provider is asked.
-  if (answerText.trim() === "") {
-    return { score: 0, feedback: "No answer was given.", servedBy: "keyword", rough: false, attempts: [] };
+  if (isBlankAnswer(answerText)) {
+    return { score: 0, feedback: BLANK_ANSWER_FEEDBACK, servedBy: "keyword", rough: false, attempts: [] };
   }
 
   const request = { messages: buildGradeMessages(question, answerText), maxTokens: GRADE_MAX_TOKENS };
