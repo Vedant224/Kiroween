@@ -1,25 +1,42 @@
 {
-  "name": "@seance/cli",
-  "version": "0.0.0",
-  "private": true,
+  "name": "seance-cli",
+  "version": "0.1.0",
   "description": "The `seance` command line tool: init, sync, quiz, review and mcp. Reads and writes files; pure logic stays in @seance/core.",
   "license": "MIT",
+  "author": "Vedant Hande",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Vedant224/Kiroween.git",
+    "directory": "packages/cli"
+  },
+  "keywords": ["ai", "agents", "quiz", "spaced-repetition", "kiro", "learning", "cli"],
   "type": "module",
   "bin": {
     "seance": "./dist/index.js"
   },
+  "files": ["dist", "README.md", "LICENSE"],
   "engines": {
     "node": ">=22.13.0"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepack": "npm run build -w @seance/core -w @seance/ai -w seance-cli && node ../../scripts/pack-bundled.mjs copy",
+    "postpack": "node ../../scripts/pack-bundled.mjs clean"
   },
   "dependencies": {
+    "@babel/parser": "7.29.14",
+    "@babel/types": "7.29.14",
     "@inquirer/prompts": "8.7.5",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@seance/ai": "0.0.0",
     "@seance/core": "0.0.0",
-    "commander": "15.1.0"
-  }
+    "commander": "15.1.0",
+    "openai": "7.62.0",
+    "zod": "4.6.7"
+  },
+  "bundleDependencies": ["@seance/core", "@seance/ai"]
 }

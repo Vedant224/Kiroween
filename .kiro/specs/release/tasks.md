@@ -1,0 +1,21 @@
+# Tasks: release prep (Task 10, no login/deploy/publish)
+
+- [x] 1. CLI package.json and rename (req 1.1, 1.2, 1.5, 1.7, 1.8)
+  - Edit `packages/cli/package.json` as req 1.1/1.2; `prepack`/`postpack` scripts per design. Update root `package.json` scripts, `mcp-stdio.test.ts` message, comments in `init.ts`/`seance-config.ts`, the `init` tip line and its test.
+  - Refresh the lockfile with `npx -y npm@11.21.3 install`; confirm no package version changed except the workspace name; `npm audit`.
+- [x] 2. `scripts/pack-bundled.mjs` + tests (req 1.3, 1.4, 1.6)
+  - `copy` / `clean` and exported `isPackedFile`; P1-P3 with fast-check. If the root vitest config does not pick up `scripts/*.test.ts`, put the test in `packages/cli/src/` and import the script by path.
+  - Example tests in a temp dir: copy replaces an old copy; clean removes a symlink/junction and leaves its target.
+- [x] 3. Power version check (req 1.9)
+  - `power-files.test.ts`: the `mcp.json` spec equals `seance-cli@<cli package.json version>`.
+- [x] 4. Pack check (builder runs it; record results in requirements open questions as "(found during build)")
+  - `npx -y npm@11.21.3 pack -w seance-cli --dry-run --json`: has `node_modules/@seance/{core,ai}/dist/index.js`, no `src/`, no `*.test.*`, no `.env`; then the real pack; `packages/cli/node_modules/@seance` is gone afterwards.
+  - Temp folder outside the repo: `git init`, `index.js` with one exported function, `.gitignore` with `node_modules`, one commit. Run `npx -y <abs path to .tgz> --version`, `init --yes`, `sync`, `quiz --offline`, `review`, `mcp` (stdin closed -> exits). Run `npm audit` there.
+  - `quiz`/`review` exit 1 without a terminal (expected, seance-quiz rules); record that, and add "run `quiz --offline` and `review` in a real terminal" as a manual TEST_PLAN step. No scripted stdin.
+  - If the bundled copies are missing from the tarball: stop and report (do not switch approach or add a package).
+- [x] 5. Netlify config (req 2.1-2.6)
+  - Rewrite `apps/web/netlify.toml` as in the design; `apps/web/package.json` script `preview` (`npm run build && vite preview --host 127.0.0.1 --port 5173 --strictPort`); `vite.config.ts` `server.host` and `preview.host` `127.0.0.1`.
+  - `netlify-toml.test.ts` as in the design. `npm run build:web` passes; `vite preview` serves `/` with 200 (stop it after).
+- [x] 6. Docs and commit
+  - PROJECT.md (Task 10 row, features table, key decision), `docs/KIRO_USAGE.md`, `DECISIONS.md` entry. Web-app open questions 8 and 9 and hosted-api 17: add "see `.kiro/specs/release/`".
+  - Once `npm test` and `npm run typecheck` pass: stage by name (no `.tgz`, `.env`, `dist/`), commit `Task 10: release prep (pack + Netlify config)`, `git push origin main`.

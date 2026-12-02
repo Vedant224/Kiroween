@@ -1,5 +1,5 @@
 // Integration test: runs the built CLI (`node dist/index.js mcp --dir <temp git repo>`) and talks to it with the SDK's stdio client.
-// Lists the tools, plays a whole quiz and checks that `.seance/state.json` was written. Needs `npm run build -w @seance/cli` (the root test scripts do it).
+// Lists the tools, plays a whole quiz and checks that `.seance/state.json` was written. Needs `npm run build -w seance-cli` (the root test scripts do it).
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
@@ -25,7 +25,7 @@ function textOf(result: unknown): string {
 describe("seance mcp over stdio (built CLI)", () => {
   it("lists the tools and runs a whole quiz", async () => {
     // A missing build is a failure, not a skip: the root test scripts build the CLI first.
-    expect(existsSync(CLI), "packages/cli/dist/index.js is missing; run npm run build -w @seance/cli").toBe(true);
+    expect(existsSync(CLI), "packages/cli/dist/index.js is missing; run npm run build -w seance-cli").toBe(true);
     const dir = await makeTempDir("seance-mcp-stdio-");
     dirs.push(dir);
     await writeFiles(dir, fixtureSources());

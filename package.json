@@ -14,10 +14,10 @@
     "apps/*"
   ],
   "scripts": {
-    "test": "npm run build -w @seance/core && npm run build -w @seance/ai && npm run build -w @seance/cli && vitest run",
+    "test": "npm run build -w @seance/core && npm run build -w @seance/ai && npm run build -w seance-cli && vitest run",
     "test:core": "vitest run packages/core",
     "test:ai": "npm run build -w @seance/core && vitest run packages/ai",
-    "test:cli": "npm run build -w @seance/core && npm run build -w @seance/ai && npm run build -w @seance/cli && vitest run packages/cli",
+    "test:cli": "npm run build -w @seance/core && npm run build -w @seance/ai && npm run build -w seance-cli && vitest run packages/cli",
     "test:web": "npm run build -w @seance/core && npm run build -w @seance/ai && vitest run apps/web",
     "build:web": "npm run build -w @seance/web",
     "typecheck": "tsc -p packages/core/tsconfig.check.json && npm run build -w @seance/core && tsc -p packages/ai/tsconfig.check.json && npm run build -w @seance/ai && tsc -p packages/cli/tsconfig.check.json && tsc -p apps/web/tsconfig.check.json && tsc -p apps/web/tsconfig.app.json",

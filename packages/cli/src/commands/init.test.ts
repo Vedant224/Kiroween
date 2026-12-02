@@ -124,6 +124,7 @@ describe("runInit: a fresh folder", () => {
     expect(tree).toMatchSnapshot();
     expect(text).toContain("Checklist 100%");
     expect(text).toContain("Commit `.kiro/`");
+    expect(text).toContain("npm install --save-dev seance-cli");
     expect(text).toContain(`For the tutor's tools, install the Seance power or add "seance mcp" to .kiro/settings/mcp.json.`);
   });
 

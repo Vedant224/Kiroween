@@ -1,14 +1,34 @@
+# Netlify config for the Seance web app and hosted API. Paths are relative to the repo root (base directory unset, package directory apps/web).
 [build]
-  command = "npm run build"
-  publish = "dist"
+  command = "npm run build:web"
+  publish = "apps/web/dist"
 
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "apps/web/netlify/functions"
+  node_bundler = "esbuild"
+
+# `netlify dev` serves a fresh build through `vite preview`, so the same CSP applies as in production (no hot reload).
 [dev]
   framework = "#custom"
-  command = "npm run dev"
+  command = "npm run preview -w @seance/web"
   targetPort = 5173
   port = 8888
   autoLaunch = false
 
-[functions]
-  directory = "netlify/functions"
-  node_bundler = "esbuild"
+# Single-page app fallback. Function paths (/api/*) are served by their own `config.path` first.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), interest-cohort=()"
+    X-Frame-Options = "DENY"

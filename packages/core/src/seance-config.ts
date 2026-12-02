@@ -43,7 +43,7 @@ export const ManifestSchema = z.object({
 /** Which rule files `init` writes: Kiro files (`.kiro/`) and/or a rules block in AGENTS.md. */
 export type Target = "kiro" | "agents-md";
 
-/** What the user chose besides the answers. `version` is the `@seance/cli` version, kept in `createdWith`. */
+/** What the user chose besides the answers. `version` is the `seance-cli` version, kept in `createdWith`. */
 export interface InitSettings {
   targets: Target[];
   gateMode: GateMode;

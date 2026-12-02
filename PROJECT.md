@@ -30,7 +30,7 @@ Seance gives a project rules for AI agents and this self-updating PROJECT.md, th
 | 7 | `seance quiz` / `seance review` | Sonnet 5.5 | done (Nov 30); manual terminal check pending (user) |
 | 8 | Hosted backend (Netlify Functions) | Sonnet 5.5 | done (Nov 30); `netlify dev` check pending (user) |
 | 9 | Web app | Sonnet 5.5 | done (Nov 30); browser check with `netlify dev` pending (user) |
-| 10 | Deploy (Netlify power) + npm publish | Sonnet 5.5 | next |
+| 10 | Deploy (Netlify power) + npm publish | Sonnet 5.5 | prep spec done (Dec 1; `.kiro/specs/release/`) |
 | 11 | MCP server + Seance power | Opus spec / Sonnet code | done (Dec 1; `.kiro/specs/mcp-server/`); `.kiro/settings/mcp.json` and IDE/CLI check pending (user) |
 | 12 | Dogfood, docs, submission | Sonnet / Haiku | planned |
 | 13 | Decision log (`DECISIONS.md`: init rule + template, sync warning, quiz decision question) | Opus spec / Sonnet code | done (Dec 1; task list in `.kiro/specs/seance-quiz/tasks.md` "Task 13") |

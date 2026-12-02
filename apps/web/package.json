@@ -9,6 +9,7 @@
     "build:deps": "tsc -p ../../packages/core/tsconfig.json && tsc -p ../../packages/ai/tsconfig.json",
     "dev": "npm run build:deps && vite --port 5173 --strictPort",
     "build": "npm run build:deps && tsc -p tsconfig.app.json && vite build && node scripts/check-bundle.mjs",
+    "preview": "npm run build && vite preview --host 127.0.0.1 --port 5173 --strictPort",
     "test": "vitest run"
   },
   "dependencies": {

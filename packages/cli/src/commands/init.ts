@@ -55,7 +55,7 @@ export interface InitDeps {
   prompter: Prompter;
   isTTY: boolean;
   out: (line: string) => void;
-  version: string; // the @seance/cli version, stored as `createdWith`
+  version: string; // the seance-cli version, stored as `createdWith`
   fs?: Partial<WriteOps>; // tests only: replace mkdir / writeFile / rename / rm to make a write fail at a chosen step
 }
 
@@ -342,7 +342,7 @@ function printTips(deps: InitDeps, targets: readonly Target[], writes: PlannedWr
   deps.out("Tips:");
   deps.out("  Commit `.kiro/`, `AGENTS.md`, `PROJECT.md`, `DECISIONS.md`, `.seance/config.json` and `.seance/manifest.json`. Do not commit `.seance/state.json`.");
   if (targets.includes("kiro")) {
-    deps.out("  The sync hook calls `seance sync`; install Seance in this project so `npx --no-install seance` finds it.");
+    deps.out("  The sync hook calls `seance sync`; install it in this project with `npm install --save-dev seance-cli` so `npx --no-install seance` finds it.");
   }
   if (targets.includes("kiro")) {
     deps.out(`  For the tutor's tools, install the Seance power or add "seance mcp" to .kiro/settings/mcp.json.`);

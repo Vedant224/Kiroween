@@ -226,3 +226,40 @@ docs/usage-log.md | 20 ++++++++++++++++++++
  1 file changed, 20 insertions(+)
 untracked: 0
 ```
+## 2026-12-01T11:15:04.243Z (session sess_106)
+
+```
+PROJECT.md                             |  2 +-
+ apps/web/netlify.toml                  | 32 ++++++++++++++++++++++++++------
+ apps/web/package.json                  |  1 +
+ apps/web/vite.config.ts                |  6 +++---
+ package-lock.json                      | 26 +++++++++++++++++---------
+ package.json                           |  4 ++--
+ packages/cli/package.json              | 29 +++++++++++++++++++++++------
+ packages/cli/src/commands/init.test.ts |  1 +
+ packages/cli/src/commands/init.ts      |  4 ++--
+ packages/cli/src/mcp-stdio.test.ts     |  4 ++--
+ packages/cli/src/power-files.test.ts   |  7 +++++++
+ packages/core/src/seance-config.ts     |  2 +-
+ 12 files changed, 86 insertions(+), 32 deletions(-)
+untracked: 7 file(s)
+```
+## 2026-12-02T08:44:26.520Z (session sess_106)
+
+```
+PROJECT.md                             |  2 +-
+ apps/web/netlify.toml                  | 32 ++++++++++++++++++++++++++------
+ apps/web/package.json                  |  1 +
+ apps/web/vite.config.ts                |  6 +++---
+ docs/usage-log.md                      | 18 ++++++++++++++++++
+ package-lock.json                      | 26 +++++++++++++++++---------
+ package.json                           |  4 ++--
+ packages/cli/package.json              | 29 +++++++++++++++++++++++------
+ packages/cli/src/commands/init.test.ts |  1 +
+ packages/cli/src/commands/init.ts      |  4 ++--
+ packages/cli/src/mcp-stdio.test.ts     |  4 ++--
+ packages/cli/src/power-files.test.ts   |  7 +++++++
+ packages/core/src/seance-config.ts     |  2 +-
+ 13 files changed, 104 insertions(+), 32 deletions(-)
+untracked: 7 file(s)
+```

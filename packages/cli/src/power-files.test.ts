@@ -36,6 +36,13 @@ describe("packages/power", () => {
     expect(args[2]).toBe("mcp");
     expect(server).not.toHaveProperty("env");
   });
+
+  it("pins the same seance-cli version that packages/cli/package.json has", () => {
+    const config = JSON.parse(read("mcp.json")) as { mcpServers: { seance: { args: string[] } } };
+    const cli = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8")) as { name: string; version: string };
+    expect(config.mcpServers.seance.args[1]).toBe(`${cli.name}@${cli.version}`);
+    expect(cli.name).toBe("seance-cli");
+  });
   it("has the quiz-me skill with front matter, short, and only real tool names", () => {
     const text = read("skills/quiz-me/SKILL.md");
     const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text);
