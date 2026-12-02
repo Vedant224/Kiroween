@@ -9,7 +9,7 @@ Scope: make `seance-cli` packable and the web app deployable. No login, no deplo
 1.4 WHEN `npm pack` finishes, THE SYSTEM SHALL (`postpack`) remove `packages/cli/node_modules/@seance/`; IF the folder holds a symlink or junction, THE SYSTEM SHALL remove the link only, never its target.
 1.5 THE SYSTEM SHALL keep `@seance/core` and `@seance/ai` private; the tarball SHALL contain no `src/`, test files, `.env`, `.seance/` or `.kiro/`.
 1.6 IF the tarball lacks `node_modules/@seance/core/dist/index.js` or `node_modules/@seance/ai/dist/index.js`, THE SYSTEM SHALL fail the pack check (task 4), because a user install would then fetch `@seance/*` from a scope we do not own.
-1.7 THE SYSTEM SHALL keep `DEFAULT_API_URL` `undefined` (TODO: set after the first deploy, design "Manual release" step 6).
+1.7 (changed Dec 2, release) THE SYSTEM SHALL set `DEFAULT_API_URL` to `https://seance-kiroween.netlify.app` (the live site, built by Netlify from GitHub). `QuizDeps` gets an optional `defaultApiUrl` (a string, or `null` for no default; absent means the constant) so tests do not depend on the real URL. WHEN there is no `SEANCE_API_URL` and no own keys and no `--offline`, THE SYSTEM SHALL ask the consent question of hosted-api 9.3 with the host `seance-kiroween.netlify.app`; the consent rules are unchanged.
 1.8 THE SYSTEM SHALL update root scripts and comments from `-w @seance/cli` to `-w seance-cli`, and the `init` tip line to `npm install --save-dev seance-cli`.
 1.9 `packages/power/mcp.json` already pins `seance-cli@0.1.0`; THE SYSTEM SHALL keep it in step with the CLI version (existing `power-files.test.ts` plus a version check).
 
@@ -29,7 +29,7 @@ Scope: make `seance-cli` packable and the web app deployable. No login, no deplo
 5. **`NODE_VERSION = "22"`** (Dec 1, default taken, Vedant away): latest 22.x on Netlify, which is >= 22.13.
 6. **Overrides do not reach users**: a user install of `seance-cli` resolves `@babel/parser`'s and the SDK's own ranges, not the root `overrides` (known limit; `npm audit` in the temp folder of task 4 records it).
 7. **`--provenance`** needs a CI with OIDC; a local `npm publish` has none (known limit).
-8. **`DEFAULT_API_URL`** stays `undefined` here (Dec 1, default taken, Vedant away); set it to the deployed `https://<site>.netlify.app` before `npm publish`.
+8. **`DEFAULT_API_URL`** (changed Dec 2, release) is `https://seance-kiroween.netlify.app` now (see 1.7). Before: it stayed `undefined` (Dec 1, default taken, Vedant away).
 9. **Redirect vs functions order** (2.2) is from Netlify docs, not tested locally without a deploy; the private-window check in "Manual release" covers it.
 
 - (found during build, Dec 1) Pack check: `npm pack` gives `seance-cli-0.1.0.tgz` (203 kB, 186 files) with `@seance/core` and `@seance/ai` bundled. Installed into an empty temp project: 125 packages, 0 vulnerabilities. `seance --version` prints 0.1.0; `init --yes` creates 12 files including `DECISIONS.md`; the first `sync` records a baseline, the second updates PROJECT.md, saves 5 questions and warns that DECISIONS.md has no new entry; `review` with no cards exits cleanly; `quiz` refuses to run without a terminal (expected, tested by hand); `seance mcp` answers `initialize` and lists 5 tools. The name `seance-cli` is free on npm (`seance` is taken). Windows opens `.tgz` files with WinRAR, so a command line that is only the tarball path opens WinRAR instead of running anything; that is why the first automated attempt kept stalling.

@@ -4,7 +4,7 @@ Seance quizzes you on the code your AI agent just built. It parses the changed f
 
 Built for Kiroween 2026 (Frankenstein category): a terminal tool, a compiler's parser, a 1987 flashcard algorithm (SM-2, from SuperMemo) and an AI agent, stitched together so AI can write your code without you losing track of it.
 
-- Live demo: TODO: live URL
+- Live demo: https://seance-kiroween.netlify.app
 - npm: `npx seance-cli init` (TODO: after publish; until then, run the CLI from a clone, see below)
 - Video: TODO: video URL
 
@@ -69,7 +69,7 @@ node <path-to-clone>/packages/cli/dist/index.js review
 
 Your project needs a `.gitignore` that lists `node_modules`. Without one, `git` lists every file inside `node_modules` as untracked, and `sync` reads at most 1 MB of git output, so it can stop with a message instead of updating `PROJECT.md`.
 
-The CLI does not read `.env` files. To let `seance quiz` use your own AI keys, set `GEMINI_API_KEY` and `GEMINI_MODEL` (and the NVIDIA or OpenRouter variables, see `.env.example`) in your shell. To use a deployed copy of the hosted API instead, set `SEANCE_API_URL` and set no provider keys. (TODO: after publish: once `DEFAULT_API_URL` is set in the CLI, the hosted Yes/No question appears without `SEANCE_API_URL`.)
+The CLI does not read `.env` files. To let `seance quiz` use your own AI keys, set `GEMINI_API_KEY` and `GEMINI_MODEL` (and the NVIDIA or OpenRouter variables, see `.env.example`) in your shell. To use a deployed copy of the hosted API instead, set `SEANCE_API_URL` and set no provider keys. Since Dec 2 the CLI has a default API URL (`https://seance-kiroween.netlify.app`), so with no provider keys the hosted Yes/No question appears without `SEANCE_API_URL`; set `SEANCE_API_URL` to another address to use your own deployment, or to an empty value to turn the hosted API off.
 
 ## Privacy
 
@@ -80,7 +80,7 @@ Seance has no accounts and no database. State lives in `.seance/state.json` (CLI
 **CLI.**
 - `seance quiz --offline` and `seance review --offline` send nothing. `init`, `sync` and `mcp` make no network calls.
 - With your own provider keys in the shell, `quiz` sends excerpts of the changed JS/TS files (up to 24 KB), your written answers and the latest `DECISIONS.md` entry to your providers. It prints a notice line first.
-- With `SEANCE_API_URL` set and no provider keys, `quiz` asks Yes or No once per run before sending code to the hosted API (Yes is preselected). No keeps everything local and asks questions from the code structure. Typed answers are sent for grading after a Yes. The API takes at most 100 KB per request, so larger changes are cut down.
+- With no provider keys, `quiz` offers the hosted Seance API by default (`https://seance-kiroween.netlify.app`, or the address in `SEANCE_API_URL`) and asks Yes or No once per run before sending code to it (Yes is preselected). Nothing is sent before you answer. `--offline` never asks and never sends, and `SEANCE_API_URL=` (empty) turns the hosted API off. No keeps everything local and asks questions from the code structure. Typed answers are sent for grading after a Yes. The API takes at most 100 KB per request, so larger changes are cut down.
 - `seance review`: with your own keys and no `--offline`, it sends your explain answers to your providers. With the hosted API it asks "Send your answers to the Seance API (<host>) for grading?" only when an explain card is due.
 - Agent notes in `DECISIONS.md` can contain secrets. That text is sent too, so read it first.
 

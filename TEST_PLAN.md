@@ -1,6 +1,6 @@
 # TEST_PLAN.md: manual test plan for Seance
 
-> Written by the orchestrator on Dec 1 while Vedant was away. The step-by-step manual test plan (cases, then the release commands) is included below, before the decisions list. Tick each box as you go. Anything that needs the live site or the published package is marked `TODO: live URL` or `TODO: after publish`.
+> Written by the orchestrator on Dec 1 while Vedant was away. The step-by-step manual test plan (cases, then the release commands) is included below, before the decisions list. Tick each box as you go. The live site is https://seance-kiroween.netlify.app (deployed Dec 2); anything that needs the published package is marked `TODO: after publish`.
 
 ## Before you start
 
@@ -571,17 +571,17 @@ $body | curl.exe -s -i -X POST "$api/api/structure" -H "content-type: applicatio
 Expect: the last lines are `429`. The final reply has `HTTP/1.1 429`, a `Retry-After: N` header and code `rate_limited` (`Too many requests. Try again in N seconds.`). In the web app the Summon button now shows `The spirits need a rest. Try again in N seconds.` Restart `netlify dev` to reset the counter. (Netlify's own per-IP rules for `/api/quiz` 6/min and `/api/grade` 20/min apply on the deployed site, see J.)
 
 ### J. After deploy and after publish
-- [ ] **LIVE-1. `TODO: live URL`.** Open the prod URL in a private window. Expect: the demo flow of WEB-1 works with AI questions (`Questions by <Provider> (<model>)`).
-- [ ] **LIVE-2. `TODO: live URL`.** DevTools > Network: the document response has the 5 headers of WEB-11 and the Console has no CSP errors.
-- [ ] **LIVE-3. `TODO: live URL`.** The API answers with JSON, not `index.html`:
+- [ ] **LIVE-1.** Open https://seance-kiroween.netlify.app in a private window. Expect: the demo flow of WEB-1 works with AI questions (`Questions by <Provider> (<model>)`).
+- [ ] **LIVE-2.** DevTools > Network: the document response has the 5 headers of WEB-11 and the Console has no CSP errors.
+- [ ] **LIVE-3.** The API answers with JSON, not `index.html`:
 ```powershell
-$live = "TODO: live URL"
+$live = "https://seance-kiroween.netlify.app"
 '{"files":[{"path":"a.js","content":"export const x = 1;"}]}' | curl.exe -s -i -X POST "$live/api/structure" -H "content-type: application/json" --data-binary "@-"
 curl.exe -s -i "$live/api/structure"
 ```
 Expect `200` with `{"map":...}` for the first and `405` JSON for the GET (not the HTML page).
-- [ ] **LIVE-4. `TODO: live URL`.** In Netlify (Deploys > the deploy > Deploy log) the log lists the 2 rate-limit rules: quiz 6 per minute and grade 20 per minute (`/api/structure` has none, the free plan allows 2 rules).
-- [ ] **LIVE-5. `TODO: live URL`.** After `DEFAULT_API_URL` is set (Commands, step 5): in a window with no `SEANCE_API_URL` and no keys, `seance quiz` shows the consent menu with the live host.
+- [ ] **LIVE-4.** In Netlify (Deploys > the deploy > Deploy log) the log lists the 2 rate-limit rules: quiz 6 per minute and grade 20 per minute (`/api/structure` has none, the free plan allows 2 rules).
+- [ ] **LIVE-5.** (`DEFAULT_API_URL` has been set since Dec 2.) In a window with no `SEANCE_API_URL` and no keys, `seance quiz` shows the consent menu with the live host.
 - [ ] **POST-1. `TODO: after publish`.** In an empty temp folder: `npx -y seance-cli@0.1.0 --version` prints `0.1.0`.
 - [ ] **POST-2. `TODO: after publish`.** In a fresh scratch project: `npm install --save-dev seance-cli`, then `npx seance init --yes`. In Kiro, run a spec task: the unmodified `Seance sync` hook (`npx --no-install seance sync`) updates PROJECT.md. `npx seance quiz --offline` runs.
 - [ ] **POST-3. `TODO: after publish`.** MCP-8 and MCP-9 (the power starts its server through `npx -y seance-cli@0.1.0 mcp`).
@@ -591,14 +591,12 @@ Expect `200` with `{"map":...}` for the first and `405` JSON for the GET (not th
 ## Commands for Vedant
 Exact PowerShell, from the repo root (`Set-Location D:\vedant\coding\proj\kiroween`) unless a step says otherwise. Never paste keys into chat. Never type a bare `.tgz` path as a command on Windows: WinRAR opens instead of running anything.
 
-### 1. Netlify: log in and create or link the site
-```powershell
-npx -y netlify-cli@27.20.1 login
-npx -y netlify-cli@27.20.1 sites:create        # or: npx -y netlify-cli@27.20.1 link
-```
-Then in the Netlify UI (Site configuration > Build & deploy > Build settings): set **Package directory** to `apps/web` and leave **Base directory** empty. The build command, publish folder and functions folder come from `apps/web/netlify.toml` (`NODE_VERSION = "22"` is set there; do not upload it as an env var).
+### 1. Netlify deploy (done Dec 2, through Netlify's GitHub build)
 
-### 2. Netlify: upload the provider variables without printing them
+The site is live at https://seance-kiroween.netlify.app. It is built by Netlify from the GitHub repo (Package directory `apps/web`, Base directory empty; build command, publish folder and functions folder come from `apps/web/netlify.toml`). Every push to `main` deploys. `/api/structure`, `/api/quiz` and `/api/grade` answered 200 after the first successful build.
+
+Do not deploy from this Windows machine with `netlify deploy`: npm workspace junctions (`node_modules/@seance/core`, `node_modules/@seance/ai`) were zipped as absolute `D:/` symlinks, so the functions could not find `@seance/ai` and returned 502. Netlify's own Linux build creates the links itself, so use the GitHub build. (The old step 3, the draft and prod CLI deploys, was removed; the numbering below is kept so older references still match.)
+### 2. Netlify: provider variables (done by Vedant on Dec 2; only to change them later)
 Uploads `GEMINI_*`, `NVIDIA_*` and `OPENROUTER_*` (key, base URL, model) from `.env`. It skips comments, blank lines and empty values. It does NOT upload `AI_PROVIDER_TIMEOUT_MS` or `AI_CHAIN_TIMEOUT_MS` (the hosted API defaults to 10 s per provider and 20 s total through `hostedChainConfig`; an env var can change them, but they are capped at 15 s and 24 s) and not `SEANCE_API_URL` (CLI only).
 ```powershell
 $extra = @()      # if a command asks which project of the monorepo, set: $extra = @("--filter", "@seance/web")
@@ -619,16 +617,6 @@ Remove-Variable out, value -ErrorAction SilentlyContinue
 Expect one `set NAME` line per variable and no `FAILED`. `$out` holds the CLI's output on purpose (it can echo the value), so it is never printed. `npx -y netlify-cli@27.20.1 env:list` shows values, so do not run it on a shared screen. Nothing else in `.kiro/specs/release/` needs uploading.
 Note: once the site is linked, `netlify dev` also pulls these variables from Netlify. For the no-keys web test (WEB-4) use `--offline`.
 
-### 3. Deploy: draft first, then prod
-```powershell
-npx -y netlify-cli@27.20.1 deploy --build --filter @seance/web
-```
-Open the draft URL it prints and run LIVE-1 to LIVE-4 on it. When they pass:
-```powershell
-npx -y netlify-cli@27.20.1 deploy --build --filter @seance/web --prod
-```
-Then repeat the private-window checks (LIVE-1 to LIVE-4) on the prod URL. `TODO: live URL` (write it here: `https://<site>.netlify.app`).
-
 ### 4. Pack and publish check (no publish yet)
 ```powershell
 Set-Location D:\vedant\coding\proj\kiroween\packages\cli
@@ -647,24 +635,11 @@ Set-Location D:\vedant\coding\proj\kiroween
 npx -y npm@11.21.3 publish -w seance-cli --dry-run
 ```
 
-### 5. Set `DEFAULT_API_URL` (after the prod URL exists)
-`TODO: live URL`. In `packages/cli/src/hosted-api.ts` change
-```ts
-export const DEFAULT_API_URL: string | undefined = undefined;
-```
-to the prod origin, for example `"https://<site>.netlify.app"` (no path, no trailing slash, `https`).
-Warning: do not just commit this. `npm test` will fail, because tests assume the default is `undefined`: `packages/cli/src/hosted-api.test.ts` line 13 (`expect(DEFAULT_API_URL).toBeUndefined()`), and `packages/cli/src/commands/quiz-hosted.test.ts` around line 155 (the case with an empty `env` expects no consent question) and likely other quiz/review tests that pass `env: {}`. Ask the orchestrator to change the tests first (for example inject the default through a dependency, so tests do not depend on the real URL). Then:
-```powershell
-Set-Location D:\vedant\coding\proj\kiroween
-npm test
-git add packages/cli/src/hosted-api.ts packages/cli/src/hosted-api.test.ts
-git commit -m "Task 10: set DEFAULT_API_URL"
-git push origin main
-```
-(add any other test file the change touched to `git add`, by name).
+### 5. `DEFAULT_API_URL` (done Dec 2)
 
+`DEFAULT_API_URL` in `packages/cli/src/hosted-api.ts` is `https://seance-kiroween.netlify.app` (an https origin, no path, no trailing slash). The tests inject the default (`QuizDeps.defaultApiUrl`, `null` = none), so they do not depend on the real URL. Nothing to do here before publishing.
 ### 6. npm publish
-Do this only after step 5 is committed (the published CLI carries the URL), and after step 4 looked right.
+Do this only after step 5 is committed (the published CLI carries the URL; it is, since Dec 2) and after step 4 looked right.
 ```powershell
 Set-Location D:\vedant\coding\proj\kiroween\packages\cli
 npx -y npm@11.21.3 publish --access public
@@ -725,7 +700,7 @@ Every decision below was taken by the orchestrator with the recommended default 
 21. `DEVPOST.md` and `VIDEO_SCRIPT.md` are at the repo root next to `README.md`.
 22. **`packages/cli/README.md` was added** (not requested). npm shows it on the package page; without it the published page would be empty. It is a short copy of the README's CLI part.
 23. **Env upload uploads only `GEMINI_*`, `NVIDIA_*` and `OPENROUTER_*`.** `AI_*_TIMEOUT_MS` stays unset on Netlify, so the hosted defaults (10 s per target, 20 s per chain) apply; `.env`'s CLI values (15 s / 30 s) would raise them to the 15 s / 24 s caps. `SEANCE_API_URL` is CLI-only.
-24. **Setting `DEFAULT_API_URL` breaks tests** (found while writing the plan): `packages/cli/src/hosted-api.test.ts` asserts it is `undefined`, and quiz/review tests with an empty `env` assume no hosted default. The plan says not to commit that change until the tests inject the default. This needs an agent task after deploy.
+24. **(resolved Dec 2, release: tests now inject the default through `QuizDeps.defaultApiUrl`, and `DEFAULT_API_URL` is set.) Setting `DEFAULT_API_URL` breaks tests** (found while writing the plan): `packages/cli/src/hosted-api.test.ts` asserts it is `undefined`, and quiz/review tests with an empty `env` assume no hosted default. The plan says not to commit that change until the tests inject the default. This needs an agent task after deploy.
 25. `netlify dev` is started from the repo root with `--filter @seance/web` (release open question 2). Which folder's `.env` it reads in that mode is not verified; the plan and README say to copy `.env` to `apps\web\.env` if the provider names are missing from its output.
 26. The scratch project for the manual tests is the four core fixture files plus a minimal `package.json`, and the generated sync hook is patched to call the local `dist` (`npx --no-install seance sync` only works after publish).
 27. Running `publish` from `packages/cli` relies on npm finding the workspace root for the `prepack` `-w` flags. Not verified; the root-run fallback `npx -y npm@11.21.3 publish -w seance-cli --access public` is given.

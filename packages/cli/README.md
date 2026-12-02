@@ -31,7 +31,7 @@ Keep `node_modules` in your project's `.gitignore`, or `seance sync` can stop on
 
 - `--offline` sends nothing. `init`, `sync` and `mcp` make no network calls.
 - With your own provider keys in the shell (`GEMINI_API_KEY` and `GEMINI_MODEL`, or the NVIDIA or OpenRouter variables), `quiz` sends excerpts of the changed JS/TS files, your written answers and the latest `DECISIONS.md` entry to those providers. It prints a notice first.
-- With `SEANCE_API_URL` set and no provider keys, `quiz` asks Yes or No once per run before sending code to that hosted API. No keeps everything local. (TODO: after publish: once the CLI has a default API URL, this question appears without `SEANCE_API_URL`.)
+- With no provider keys, `quiz` offers the hosted Seance API by default (`https://seance-kiroween.netlify.app`, or the address in `SEANCE_API_URL`) and asks Yes or No once per run before sending code to it. No keeps everything local, and nothing is sent before you answer. `--offline` never asks and never sends; `SEANCE_API_URL=` (empty) turns the hosted API off.
 - `seance review`: with your own keys and no `--offline`, it sends your explain answers to those providers. With the hosted API it asks "Send your answers to the Seance API (<host>) for grading?" only when an explain card is due.
 - Secrets inside source code or in `DECISIONS.md` are not removed before sending.
 - The CLI does not read `.env` files. No accounts, no database: state lives in `.seance/state.json` in your project.

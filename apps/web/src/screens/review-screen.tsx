@@ -1,4 +1,4 @@
-// Review screen: the due review cards, a "Banish doubts" run over them, and a way to clear all cards.
+// Review screen: the due review cards, a "Banish doubts" run over them, "Practice now" when nothing is due, and a way to clear all cards.
 import { useState } from "react";
 import type { DueCard, QuizItem, SeanceState } from "@seance/core";
 import { QuestionRun } from "../components/question-run.js";
@@ -8,7 +8,7 @@ import { Card } from "../components/ui/card.js";
 import type { AnswerFlow } from "../lib/answer-flow.js";
 import { displayText, plural } from "../lib/display.js";
 import type { GradeResult } from "../lib/grade-answer.js";
-import { reviewItems } from "../lib/session-results.js";
+import { practiceCards, reviewItems } from "../lib/session-results.js";
 
 interface ReviewScreenProps {
   state: SeanceState;
@@ -28,6 +28,7 @@ export function ReviewScreen({ state, due, dropped, nextDue, grade, onFinish, on
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
   const cardCount = Object.keys(state.cards).length;
+  const practice = due.length === 0 ? practiceCards(state) : [];
 
   if (running !== undefined) {
     return (
@@ -56,7 +57,10 @@ export function ReviewScreen({ state, due, dropped, nextDue, grade, onFinish, on
       <p>{plural(cardCount, "review card", "review cards")} in this browser.</p>
       {dropped > 0 ? <p className="text-muted">{plural(dropped, "stored card was", "stored cards were")} not valid and left out.</p> : null}
       {due.length === 0 ? (
-        <p>{cardCount === 0 ? "No review cards yet." : `No doubts to banish today. Next review: ${nextDue ?? "unknown"}.`}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p>{cardCount === 0 ? "No review cards yet." : `No doubts to banish today. Next review: ${nextDue ?? "unknown"}.`}</p>
+          {practice.length === 0 ? null : <Button onClick={() => setRunning(reviewItems(practice))}>Practice now</Button>}
+        </div>
       ) : (
         <>
           <ul className="grid gap-2">

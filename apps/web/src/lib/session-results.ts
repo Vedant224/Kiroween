@@ -53,6 +53,10 @@ export function reviewItems(due: readonly DueCard[]): QuizItem[] {
   return due.map(({ key, card }) => ({ ...reorderChoices(card.question, card.reviews + 1), id: key }));
 }
 
+/** Every valid card for a "Practice now" run: oldest due date first, then by key, at most 20 (the cap of a due review). Due dates do not matter. */
+export function practiceCards(state: SeanceState): DueCard[] {
+  return dueCards(state.cards, "9999-12-31").due;
+}
 /** The due cards of a state for today, at most 20, with the number of invalid cards. */
 export function dueForToday(state: SeanceState, now: Date): { due: DueCard[]; invalid: number } {
   return dueCards(state.cards, localDate(now));

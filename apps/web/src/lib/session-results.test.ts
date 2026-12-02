@@ -1,13 +1,13 @@
 // Tests for grading with fallback, quiz and review endings, and target details. Not in the design's list; they cover the glue between the screens and core.
 import fc from "fast-check";
-import { buildStructureMap, emptyState } from "@seance/core";
-import type { AssembledQuiz, QuizItem } from "@seance/core";
+import { buildStructureMap, emptyState, nextReview } from "@seance/core";
+import type { AssembledQuiz, QuizItem, ReviewCard } from "@seance/core";
 import { describe, expect, it } from "vitest";
 import { flowReducer, startFlow } from "./answer-flow.js";
 import type { AnswerFlow } from "./answer-flow.js";
 import { gradeAnswer } from "./grade-answer.js";
 import { questionTarget, targetDetails } from "./question-target.js";
-import { SAVE_FAILED_NOTE, dueForToday, finishQuizRun, finishReviewRun, reviewItems } from "./session-results.js";
+import { SAVE_FAILED_NOTE, dueForToday, finishQuizRun, finishReviewRun, practiceCards, reviewItems } from "./session-results.js";
 import { arbItems } from "./test-support/arb.js";
 
 const NOW = new Date(2026, 10, 30, 12, 0, 0);
@@ -132,6 +132,64 @@ describe("review run", () => {
   });
 });
 
+describe("practice now (changed Dec 2, release)", () => {
+  // Three cards missed on Nov 1 (all due on Nov 2), then moved so that their due dates differ and all lie after NOW.
+  const items: QuizItem[] = [0, 1, 2].map((index) => ({
+    id: `q${index}`,
+    kind: "mcq",
+    concept: "exports",
+    prompt: `Which file exports fn${index}?`,
+    choices: ["src/a.ts", "src/b.ts", "src/c.ts"],
+    answerIndex: index,
+    source: { path: "src/a.ts", line: 1 },
+    origin: "structural",
+  }));
+  const base = finishQuizRun({ flow: finishWrong(items), quiz: { questions: items, servedBy: "structural", local: true }, source: "paste", state: emptyState(), now: new Date(2026, 10, 1) }).state;
+  const keys = Object.keys(base.cards).sort();
+  const dates = ["2026-12-20", "2026-12-05", "2026-12-12"];
+  const state = { ...base, cards: Object.fromEntries(keys.map((key, i) => [key, { ...base.cards[key]!, dueAt: dates[i % 3]! }])) };
+  it("has cards but none due today", () => {
+    expect(keys.length).toBeGreaterThan(1);
+    expect(dueForToday(state, NOW).due).toEqual([]);
+  });
+  it("takes all valid cards, oldest due date first", () => {
+    const practice = practiceCards(state);
+    expect(practice).toHaveLength(keys.length);
+    expect(practice.map((entry) => entry.card.dueAt)).toEqual(keys.map((_, i) => dates[i % 3]!).sort());
+    expect(new Set(practice.map((entry) => entry.key))).toEqual(new Set(keys));
+  });
+  it("leaves out invalid cards, takes at most 20 and returns nothing without cards", () => {
+    expect(practiceCards(emptyState())).toEqual([]);
+    const broken = { ...state, cards: { ...state.cards, "bad-card": { ease: 2.5 } as never } };
+    expect(practiceCards(broken)).toHaveLength(keys.length);
+    const many = { ...state, cards: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`k${String(i).padStart(2, "0")}`, { ...state.cards[keys[0]!]!, dueAt: "2027-01-01" }])) };
+    expect(practiceCards(many)).toHaveLength(20);
+  });
+  it("updates a practised card with the same SM-2 function and today's date", () => {
+    const practice = practiceCards(state);
+    const review = reviewItems(practice);
+    expect(review.map((item) => item.id)).toEqual(practice.map((entry) => entry.key));
+    // Answer every card right (explain cards graded 1).
+    let flow = startFlow(review);
+    for (const item of review) {
+      flow =
+        item.kind === "explain"
+          ? flowReducer(flowReducer(flow, { type: "submit", answer: "x" }), { type: "graded", score: 1, rough: false, feedback: "", gradedBy: KEYWORD })
+          : flowReducer(flow, { type: "choose", index: item.answerIndex });
+      flow = flowReducer(flow, { type: "next" });
+    }
+    const finished = finishReviewRun({ flow, state, now: NOW });
+    expect(finished.reviewed).toBe(practice.length);
+    for (const { key, card } of practice) {
+      // A right choice is quality 4, a fully graded explain answer 5 (core `qualityFor`).
+      const quality = review.find((item) => item.id === key)?.kind === "explain" ? 5 : 4;
+      const expected = nextReview(card, quality, "2026-11-30");
+      expect(finished.state.cards[key]).toMatchObject({ ...expected, reviews: card.reviews + 1 });
+      expect(finished.state.cards[key]!.dueAt >= "2026-12-01").toBe(true); // today's date, not the old due date
+    }
+    expect((state.cards[practice[0]!.key] as ReviewCard).reviews).toBe(practice[0]!.card.reviews); // the input state is not changed
+  });
+});
 describe("targetDetails", () => {
   const map = buildStructureMap([
     { path: "src/m.ts", content: 'import { log } from "./l";\nexport async function load(id: string) {\n  log(id);\n}\nexport class Box {\n  open(a: number, b: number) {\n    log(a);\n  }\n}\n' },

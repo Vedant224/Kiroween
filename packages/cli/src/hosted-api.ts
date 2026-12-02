@@ -2,10 +2,18 @@
 // It never throws: every failure becomes a `reason` the caller prints. Tests pass a fake `fetch`.
 import { API_LIMITS } from "@seance/core";
 
-/** The deployed API address. Task 10 sets it; until then the hosted source is used only when SEANCE_API_URL is set. */
-export const DEFAULT_API_URL: string | undefined = undefined;
+/** The deployed API address (the live Seance site, an origin with no path). `SEANCE_API_URL` in the shell overrides it. */
+export const DEFAULT_API_URL = "https://seance-kiroween.netlify.app";
 
 export const HOSTED_CLIENT_TIMEOUT_MS = 30_000;
+/**
+ * The API address to try: `SEANCE_API_URL` from the shell (an empty value turns the hosted API off), else `defaultApiUrl`, else `DEFAULT_API_URL`.
+ * `defaultApiUrl: null` means no default; tests use it so they never depend on the real URL.
+ */
+export function apiUrlSetting(env: Readonly<Record<string, string | undefined>>, defaultApiUrl?: string | null): string | undefined {
+  if (env.SEANCE_API_URL !== undefined) return env.SEANCE_API_URL;
+  return defaultApiUrl === undefined ? DEFAULT_API_URL : (defaultApiUrl ?? undefined);
+}
 
 export type HostedReply =
   | { ok: true; json: unknown }

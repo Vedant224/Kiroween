@@ -5,7 +5,7 @@
 **Tagline:** A terminal tool, a compiler's parser, a 1987 flashcard algorithm, and an AI agent, stitched together so AI can write your code without you losing track of it.
 
 - Repo: https://github.com/Vedant224/Kiroween
-- Live demo: TODO: live URL
+- Live demo: https://seance-kiroween.netlify.app
 - Video: TODO: video URL
 - npm: TODO: npm (`npx seance-cli init` after publish)
 

@@ -1,11 +1,13 @@
 // Markup checks (example X14) for the accessibility fixes after the Task 9 review. They render to a string with react-dom/server,
 // so no DOM or browser is needed. Focus moves cannot be tested this way; they are in the manual check (tasks.md step 12).
-import type { QuizItem } from "@seance/core";
+import { emptyState, dueCards } from "@seance/core";
+import type { QuizItem, ReviewCard, SeanceState } from "@seance/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ChoiceList } from "./choice-list.js";
 import { ConsentPanel } from "./consent-panel.js";
 import { ErrorBoundary, ErrorFallback } from "./error-boundary.js";
+import { ReviewScreen } from "../screens/review-screen.js";
 
 const MCQ: Extract<QuizItem, { kind: "mcq" | "what-if" }> = {
   id: "q1",
@@ -64,5 +66,28 @@ describe("X14 ErrorFallback", () => {
     expect(html).toContain("Something went wrong. Reload the page, or press the button to start again.");
     expect(html).toContain("Start again");
     expect(html).toContain('role="alert"');
+  });
+});
+
+describe("ReviewScreen Practice now (changed Dec 2, release)", () => {
+  const card = (dueAt: string): ReviewCard => ({ ease: 2.5, interval: 6, repetitions: 2, dueAt, concept: "exports", question: MCQ, addedAt: "2026-11-01", reviews: 1 });
+  const stateWith = (dueAt: string): SeanceState => ({
+    ...emptyState(),
+    cards: { "exports:00000001": card(dueAt) },
+  });
+  const render = (state: SeanceState, today: string) =>
+    renderToStaticMarkup(
+      <ReviewScreen state={state} due={dueCards(state.cards, today).due} dropped={0} nextDue={dueAt(state)} grade={async () => ({ score: 1, rough: false, feedback: "", gradedBy: { servedBy: "keyword", local: true } })} onFinish={() => ""} onClear={noop} />,
+    );
+  const dueAt = (state: SeanceState) => Object.values(state.cards)[0]?.dueAt;
+  it("shows the no-doubts text and a button when cards exist but none is due", () => {
+    const html = render(stateWith("2026-12-20"), "2026-11-30");
+    expect(html).toContain("No doubts to banish today. Next review: 2026-12-20.");
+    expect(html).toMatch(/<button[^>]*>Practice now<\/button>/);
+    expect(html).not.toContain("Banish doubts");
+  });
+  it("shows no Practice now when a card is due or there are no cards", () => {
+    expect(render(stateWith("2026-11-29"), "2026-11-30")).not.toContain("Practice now");
+    expect(render(emptyState(), "2026-11-30")).not.toContain("Practice now");
   });
 });

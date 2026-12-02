@@ -26,15 +26,15 @@ const aiQuestions = checked.ok ? checked.value : [];
 
 interface FakeNet {
   fetch: typeof fetch;
-  calls: { path: string; body: any }[];
+  calls: { path: string; origin: string; body: any }[];
 }
 /** A fake `fetch`: `/api/quiz` answers with AI questions, `/api/grade` with a grade; `override` can replace the answer. */
 function fakeNet(override?: () => Response): FakeNet {
   const net: FakeNet = {
     calls: [],
     fetch: async (url, init) => {
-      const path = new URL(String(url)).pathname;
-      net.calls.push({ path, body: JSON.parse(String(init?.body)) });
+      const { pathname: path, origin } = new URL(String(url));
+      net.calls.push({ path, origin, body: JSON.parse(String(init?.body)) });
       if (override !== undefined) return override();
       if (path === "/api/quiz") return new Response(JSON.stringify({ questions: aiQuestions, servedBy: "gemini", model: "m" }));
       return new Response(JSON.stringify({ score: 1, feedback: "Good.", rough: false, servedBy: "gemini", model: "m" }));
@@ -60,6 +60,7 @@ interface RunOptions {
   net?: FakeNet;
   ai?: ReturnType<typeof fakeAi>;
   consent?: "yes" | "no" | typeof CANCEL;
+  realDefault?: boolean; // use DEFAULT_API_URL (no defaultApiUrl override)
 }
 async function runQuizWith(dir: string, opts: RunOptions) {
   const lines: string[] = [];
@@ -79,6 +80,7 @@ async function runQuizWith(dir: string, opts: RunOptions) {
       isTTY: true,
       now: () => NOW,
       env: opts.env ?? {},
+      ...(opts.realDefault === true ? {} : { defaultApiUrl: null }), // only the DEFAULT_API_URL tests use the real default (the fake fetch still stops any network)
       ...(opts.net === undefined ? {} : { fetch: opts.net.fetch }),
       ...(opts.ai === undefined ? {} : { clientFactory: opts.ai.factory }),
     },
@@ -162,6 +164,48 @@ describe("C3: seance quiz with the hosted API", () => {
   });
 });
 
+describe("the default API URL (changed Dec 2, release)", () => {
+  const LIVE = "https://seance-kiroween.netlify.app";
+  it("offers the hosted API with no env and no own keys, and posts to the live origin after a Yes", async () => {
+    const dir = await makeQuizProject();
+    const net = fakeNet();
+    const result = await runQuizWith(dir, { env: {}, net, realDefault: true });
+    expect(result.asked[0]).toMatchObject({
+      kind: "select",
+      id: "consent:send-code",
+      message: `Send 4 files (${kb} KB) to the Seance API (seance-kiroween.netlify.app) for AI questions? It passes them to Gemini, NVIDIA or OpenRouter.`,
+    });
+    expect(net.calls.map((call) => call.origin)).toEqual([LIVE, LIVE]); // the quiz and the explain grade
+  });
+  it("sends nothing on No or Cancel", async () => {
+    const noNet = fakeNet();
+    const no = await runQuizWith(await makeQuizProject(), { env: {}, net: noNet, realDefault: true, consent: "no" });
+    expect(no.asked[0]?.id).toBe("consent:send-code");
+    expect(no.lines.some((line) => line.includes("sending"))).toBe(false);
+    expect(noNet.calls).toHaveLength(0);
+    const net = fakeNet();
+    const dir = await makeQuizProject();
+    const before = await readFile(join(dir, STATE), "utf8");
+    const cancelled = await runQuizWith(dir, { env: {}, net, realDefault: true, consent: CANCEL });
+    expect(cancelled.code).toBe(130);
+    expect(net.calls).toHaveLength(0);
+    expect(await readFile(join(dir, STATE), "utf8")).toBe(before);
+  });
+  it("asks nothing and sends nothing with --offline, with own keys, or with an empty SEANCE_API_URL", async () => {
+    const ai = fakeAi({ quizReply: JSON.stringify({ questions: validAiQuestions() }), gradeReply: '{"covered":[0,1,2],"feedback":"Good."}' });
+    for (const [options, env] of [[{ offline: true }, {}], [{}, { ...FAKE_KEY_ENV }], [{}, { SEANCE_API_URL: "" }]] as const) {
+      const net = fakeNet();
+      const result = await runQuizWith(await makeQuizProject(), { options, env, net, ai, realDefault: true });
+      expect(result.asked.some((a) => a.id.startsWith("consent:"))).toBe(false);
+      expect(net.calls).toHaveLength(0);
+    }
+  });
+  it("lets SEANCE_API_URL win over the default", async () => {
+    const net = fakeNet();
+    await runQuizWith(await makeQuizProject(), { env: URL_ENV, net, realDefault: true });
+    expect(net.calls.every((call) => call.origin === "https://api.test")).toBe(true);
+  });
+});
 describe("files left out and files that do not fit (changed after review)", () => {
   // A last file that is almost 100 KB: all files are read (the content stays under the 100 KB read cap), but the JSON body
   // with the escapes and the paths is over 102 400 bytes, so fitQuizFiles drops this last file (files are sent in path order).
@@ -239,7 +283,7 @@ describe("seance review with the hosted API", () => {
   async function runReviewWith(dir: string, net: FakeNet, consent: "yes" | "no", env: Record<string, string> = URL_ENV) {
     const { prompter, asked } = scriptedPrompter((entry) => (entry.id.startsWith("consent:") ? consent : entry.kind === "text" ? GOOD_ANSWER : "1"));
     const lines: string[] = [];
-    const code = await runReview({ dir }, { cwd: process.cwd(), out: (line) => lines.push(line), prompter, isTTY: true, now: () => NOW, env, fetch: net.fetch });
+    const code = await runReview({ dir }, { cwd: process.cwd(), out: (line) => lines.push(line), prompter, isTTY: true, now: () => NOW, env, defaultApiUrl: null, fetch: net.fetch });
     return { code, lines, asked };
   }
 

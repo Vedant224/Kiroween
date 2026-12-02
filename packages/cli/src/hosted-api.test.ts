@@ -1,6 +1,6 @@
 // Tests for the hosted API client (C2 at the HTTP level): a fake fetch, no network.
 import { describe, expect, it } from "vitest";
-import { DEFAULT_API_URL, HOSTED_CLIENT_TIMEOUT_MS, createHostedApi } from "./hosted-api.js";
+import { DEFAULT_API_URL, HOSTED_CLIENT_TIMEOUT_MS, apiUrlSetting, createHostedApi } from "./hosted-api.js";
 
 const URL_OK = new URL("https://api.test");
 
@@ -9,9 +9,20 @@ function json(body: unknown, status = 200): Response {
 }
 
 describe("createHostedApi", () => {
-  it("has no default URL yet and a 30 s timeout", () => {
-    expect(DEFAULT_API_URL).toBeUndefined();
+  it("has the live site as default URL (an https origin, no path, no trailing slash) and a 30 s timeout", () => {
+    expect(DEFAULT_API_URL).toBe("https://seance-kiroween.netlify.app");
+    const parsed = new URL(DEFAULT_API_URL);
+    expect(parsed.protocol).toBe("https:");
+    expect(DEFAULT_API_URL).toBe(parsed.origin);
+    expect(DEFAULT_API_URL.endsWith("/")).toBe(false);
     expect(HOSTED_CLIENT_TIMEOUT_MS).toBe(30_000);
+  });
+  it("apiUrlSetting: SEANCE_API_URL wins (even empty), then the injected default, then the constant", () => {
+    expect(apiUrlSetting({ SEANCE_API_URL: "https://x.test" }, null)).toBe("https://x.test");
+    expect(apiUrlSetting({ SEANCE_API_URL: "" })).toBe("");
+    expect(apiUrlSetting({}, null)).toBeUndefined();
+    expect(apiUrlSetting({}, "https://y.test")).toBe("https://y.test");
+    expect(apiUrlSetting({})).toBe(DEFAULT_API_URL);
   });
 
   it("posts JSON to the path, refuses redirects and returns the parsed reply", async () => {

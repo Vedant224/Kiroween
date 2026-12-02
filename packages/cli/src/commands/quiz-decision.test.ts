@@ -93,6 +93,7 @@ async function run(dir: string, opts: RunOptions = {}) {
       isTTY: true,
       now: () => NOW,
       env: opts.env ?? {},
+      defaultApiUrl: null, // tests never use the real default URL
       ...(opts.ai === undefined ? {} : { clientFactory: opts.ai.factory }),
       ...(opts.fetch === undefined ? {} : { fetch: opts.fetch }),
     },

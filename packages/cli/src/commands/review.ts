@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { readChainConfig } from "@seance/ai";
 import { STATE_PATH, applyReviewResult, dueCards, nextDueDate, parseApiUrl, pickQuizSource, qualityFor, reorderChoices, toPlainText } from "@seance/core";
 import type { ReviewOutcome, SeanceState } from "@seance/core";
-import { DEFAULT_API_URL, createHostedApi, type HostedApi } from "../hosted-api.js";
+import { apiUrlSetting, createHostedApi, type HostedApi } from "../hosted-api.js";
 import { askSendAnswers } from "../hosted-consent.js";
 import { errorCode, resolveRoot } from "../init-fs.js";
 import { PromptCancelled } from "../prompter.js";
@@ -61,7 +61,7 @@ async function reviewFlow(options: ReviewOptions, deps: QuizDeps): Promise<numbe
   }
   // 3. The backend (grading only).
   const config = readChainConfig(deps.env);
-  const apiUrl = parseApiUrl(deps.env.SEANCE_API_URL ?? DEFAULT_API_URL);
+  const apiUrl = parseApiUrl(apiUrlSetting(deps.env, deps.defaultApiUrl));
   let source = pickQuizSource({ offline: options.offline === true, providerCount: config.providers.length, ...(apiUrl === undefined ? {} : { hostedUrl: apiUrl }) });
   let hosted: HostedApi | undefined;
   if (source === "hosted" && apiUrl !== undefined) {

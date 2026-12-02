@@ -26,7 +26,7 @@ import {
 } from "@seance/core";
 import type { DecisionEntry, QuizApply, QuizItem, QuizSession } from "@seance/core";
 import { createGitRunner, type GitRunner } from "../git.js";
-import { DEFAULT_API_URL, createHostedApi, type HostedApi } from "../hosted-api.js";
+import { apiUrlSetting, createHostedApi, type HostedApi } from "../hosted-api.js";
 import { askSendCode } from "../hosted-consent.js";
 import { errorCode, resolveRoot, type WriteOps } from "../init-fs.js";
 import { PromptCancelled, type Prompter } from "../prompter.js";
@@ -46,6 +46,7 @@ export interface QuizDeps {
   isTTY: boolean;
   now: () => Date;
   env: Readonly<Record<string, string | undefined>>; // process.env; the CLI never loads a .env file
+  defaultApiUrl?: string | null; // tests: the API used when SEANCE_API_URL is not set; null = none, missing = DEFAULT_API_URL
   clientFactory?: ClientFactory; // tests: a fake provider
   fetch?: typeof fetch; // tests: a fake hosted API (the real fetch is used when this is missing)
   git?: GitRunner; // tests: a fake runner
@@ -108,7 +109,7 @@ async function quizFlow(options: QuizOptions, deps: QuizDeps): Promise<number> {
   // 6. The source and the backend. The hosted API (Task 8) is used only when there are no own keys, SEANCE_API_URL (or the default) is set,
   // and the user says yes to sending the code (D1); only the files that fit the API's 100 KB are sent, and the summary above shows them all.
   const config = readChainConfig(deps.env);
-  const apiUrl = parseApiUrl(deps.env.SEANCE_API_URL ?? DEFAULT_API_URL);
+  const apiUrl = parseApiUrl(apiUrlSetting(deps.env, deps.defaultApiUrl));
   let source = pickQuizSource({ offline: options.offline === true, providerCount: config.providers.length, ...(apiUrl === undefined ? {} : { hostedUrl: apiUrl }) });
   const seed = quizSeed(pending, paths);
   const attempt = readProgress(pending).attempts;
