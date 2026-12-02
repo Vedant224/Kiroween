@@ -12,7 +12,7 @@
   "keywords": ["ai", "agents", "quiz", "spaced-repetition", "kiro", "learning", "cli"],
   "type": "module",
   "bin": {
-    "seance": "./dist/index.js"
+    "seance": "dist/index.js"
   },
   "files": ["dist", "README.md", "LICENSE"],
   "engines": {
