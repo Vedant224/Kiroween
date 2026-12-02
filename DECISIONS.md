@@ -96,3 +96,10 @@ Format of an entry: a heading `## YYYY-MM-DD Task <id>: <title>`, then these six
 - Chose: Structural questions with no network, review stays in the CLI, opaque ids `q1..qN`, cross-spawn 7.1.2 as a recorded exception, and `mcp.json` left for Vedant to create by hand.
 - Why: The calling agent is already an AI and the server stays offline and free. A known critical advisory outweighs the 7-day freshness rule, and the SDK uses cross-spawn only in its stdio client, which the server never runs.
 - Open questions: Keep the cross-spawn 7.1.2 exception? Create `.kiro/settings/mcp.json` (content in TEST_PLAN.md).
+## 2026-12-01 Task 12: Test plan and submission docs
+- Built: `TEST_PLAN.md` (step-by-step manual tests for init, the dependency guard, sync, the decision log, quiz, review, MCP via `seance-tutor`, the web app and the hosted API, plus "Commands for Vedant" for Netlify and npm), `README.md`, `packages/cli/README.md`, `DEVPOST.md`, `VIDEO_SCRIPT.md`, and every section of `docs/KIRO_USAGE.md` filled from the task log.
+- Stuck: Nothing could be checked against a live site or a published package, and `netlify dev --filter` and publishing from `packages/cli` could not be run. Writing the plan showed that setting `DEFAULT_API_URL` breaks `hosted-api.test.ts` and some quiz/review tests.
+- Options: Keep `TEST_PLAN.md` at the root or move it to `docs/`; upload every `.env` variable to Netlify or only the provider ones; add an npm README or publish with none.
+- Chose: Root `TEST_PLAN.md`; upload only `GEMINI_*`, `NVIDIA_*`, `OPENROUTER_*` with a loop that prints names only; a short `packages/cli/README.md`; every live-URL or after-publish item marked TODO.
+- Why: PROJECT.md and the specs already link the root file. The CLI timeout values in `.env` would raise the hosted limits to their caps. An empty npm page would hide what the package does and what it sends.
+- Open questions: The 10 defaults in TEST_PLAN.md "Decisions to review" items 20-29; an agent task to make the tests accept a set `DEFAULT_API_URL` after deploy.

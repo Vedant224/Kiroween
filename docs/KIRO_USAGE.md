@@ -1,16 +1,30 @@
 # How Kiro was used to build Seance
 
-This file is the Devpost write-up in progress. It is updated at the end of every task.
+This file is the source for the Devpost write-up. It is updated at the end of every task.
 Lines marked **(Vedant)** are my own words; everything else is a draft for me to edit.
 Raw per-turn data comes from `docs/usage-log.md`, written by the `log-usage` Stop hook.
 
+## At a glance
+| Kiro feature | Where it is used | Evidence file |
+|---|---|---|
+| Specs (EARS) | 10 specs, one per feature, each with requirements, design and tasks | `.kiro/specs/<feature>/requirements.md`, `design.md`, `tasks.md` |
+| Custom agents | `architect`, `builder`, `reviewer` while building; `seance-tutor` in the product | `.kiro/agents/*.json`; `packages/core/src/init-templates.ts` (tutor template) |
+| Hooks | 3 while building (test on save, usage log, commit after task); `seance sync` and the dependency guard in the product | `.kiro/hooks/*.json`; `packages/core/src/init-templates.ts` |
+| Steering | 4 always-on files and 1 manual file while building; 3 generated files in the product | `.kiro/steering/*.md` |
+| MCP | Seance's own server, 5 tools, over stdio | `packages/cli/src/mcp-server.ts`, `packages/core/src/mcp-tools.ts`, spec `.kiro/specs/mcp-server/` |
+| Property-based testing | fast-check properties for SM-2, gate, scoring, structure map, questions, AI checks, sync merge, quiz logic, web logic, decision log, MCP | `packages/core/src/*.test.ts`, `packages/ai/src/*.test.ts`, `apps/web/src/lib/*.test.ts` |
+| Powers | Seance packaged as a power (`quiz-me` skill + MCP config) | `packages/power/` |
+| Netlify power | Deploy: not done yet, Vedant runs it (TODO) | `apps/web/netlify.toml` (config is ready) |
+| Kiro IDE | Main tool for every task | all of the above |
+| Kiro CLI, Kiro Web, Crew | Not used so far | none |
+
 ## 1. Kiro IDE, CLI, Web, Crew
-- **IDE:** main tool. Specs, tasks, hooks, steering. _(Task 1 onward)_
-- **CLI:** planned for running the custom agents and one headless task run.
-- **Web:** planned for Task 12 (README as a cloud session that opens a PR).
-- **Crew:** optional daily job (summarize usage log, remind about due reviews).
-- So far (Tasks 1-9) only the IDE has been used. Task 1 ran in a Vibe session; Tasks 2-4 and 6-9 ran from an IDE chat on Opus 5.5 that acted as an orchestrator and dispatched the custom agents as sub-agents. CLI, Web and Crew are still to try.
-- How they differed: _fill in after trying the CLI and Web._
+- **IDE:** main tool for the whole build. Specs, tasks, hooks, steering, custom agents and MCP all ran in the IDE.
+- **CLI:** not used so far. The plan was to run the custom agents from it and to do one headless task run. The Kiro CLI check of the MCP server (`TEST_PLAN.md`) is also still open.
+- **Web:** not used so far. The brief planned Task 12 (the README) as a Kiro Web cloud session that opens a PR. It was written instead by the `builder` agent from an IDE orchestrator chat.
+- **Crew:** not used so far.
+- How the work was split: Task 1 ran in a Vibe session. Tasks 2-4 and 6-9 ran from an IDE chat on Opus 5.5 that acted as an orchestrator and dispatched the custom agents as sub-agents. Task 5 ran in a fresh chat. Tasks 10 prep, 11 and 13 ran from an orchestrator chat with sub-agents while I was away, so the orchestrator took the recommended default for each decision; the defaults are listed in `TEST_PLAN.md`.
+- How they differed: nothing to compare yet, because only the IDE was used. If I try the CLI or Web before submitting, I add one line here.
 - **(Vedant):**
 
 ## 2. Custom agents
@@ -20,14 +34,15 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 | `architect` | Opus 5.5 | read, write (specs/docs only), web | Writes EARS specs; denied write access to code |
 | `builder` | Sonnet 5.5 | read, write, shell | Implements one spec task; `npm install` requires approval; destructive git denied |
 | `reviewer` | Sonnet 5.5 | read, shell (git/test only) | Read-only review of the diff |
-- In the product: `seance init` installs a `seance-tutor` agent (Task 5/11).
-- Workflow for Tasks 2-4: an orchestrator chat sends the spec job to `architect`, brings the product decisions back to me, sends the approved spec to `builder`, then sends the diff to `reviewer`. Fixes go back to `builder`, and the orchestrator commits only after the reviewer says "OK to commit".
+- In the product: `seance init` installs a `seance-tutor` agent (Task 5; Task 11 gave it the MCP tools).
+- Workflow for Tasks 2-4 (the same for 6-9, 11 and 13): an orchestrator chat sends the spec job to `architect`, brings the product decisions back to me, sends the approved spec to `builder`, then sends the diff to `reviewer`. Fixes go back to `builder`, and the orchestrator commits only after the reviewer says "OK to commit".
 - Impact on the build:
   - Splitting the roles caught bugs that one agent missed. In every task the builder's tests passed, and the separate read-only reviewer still found real problems: a 22 s slowdown on 100 KB of code (Task 3), quiz "wrong answers" that were actually correct (Task 3), a regex that froze for 3.3 s on one AI reply, and a prompt-injection bypass of the grader (Task 4).
   - The `architect` cannot write code (`fs_write` denied outside specs/docs), so specs stayed specs. The `reviewer` cannot write at all, so its review was never "fixed while reviewing".
   - Sub-agents start with a fresh context, so they cost less than doing all the work inside one long chat.
   - Task 8: the reviewer found that two of the builder's tests could not fail: a byte-count test whose `é` had been saved as mojibake (`Ã©`, so it was over the cap in characters too), and nothing showing that the handlers use the hosted time limits (swapping in the CLI config kept every test green). Both now fail when the fix is reverted.
   - Task 6: the reviewer ran a copy of `node.exe` named `git.exe` in a temp folder and showed that `execFile("git", { cwd })` on Windows runs a `git.exe` planted in the repo root, so any cloned repo could run code through the sync hook. The builder's 69 tests had all passed. The fix (absolute git path from absolute `PATH` entries) was checked in a focused second round that only looked at the fixes.
+  - Task 11: the reviewer found that the first MCP build put the correct answer inside the question id (`async-pick:loadUser`), so the calling model could read it. Ids became `q1..qN`. Round 2 checked only the fixes. In Task 13 it found a decision question that the MCQ cap silently dropped.
 - Not verified: whether each sub-agent really runs on the model pinned in its `model` field; the model ID strings were never checked against `/model`.
 - **(Vedant):**
 
@@ -37,33 +52,37 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 | `test-core-on-save` | PostFileSave, `packages/core/**.ts` | Runs vitest + fast-check on every core save |
 | `log-usage` | Stop | Appends timestamp + `git diff --stat` to `docs/usage-log.md`; plain command, costs zero credits |
 | `commit-after-task` | PostTaskExec (agent prompt) | After each spec task: run tests, update PROJECT.md/KIRO_USAGE.md, commit `Task N: ...`, push. Backs up the steering rule, which the model can forget |
-| `seance sync` (product) | PostTaskExec | Updates PROJECT.md after each spec task; written by `seance init` (Task 5), command built in Task 6 |
-| dependency guard (product) | PreToolUse | Blocks `npm install <new pkg>` until approved _(Task 5)_ |
+| `seance sync` (product) | PostTaskExec | Updates PROJECT.md after each spec task; written by `seance init` (Task 5), command built in Task 6. The IDE check that it fires after a real spec task is still pending (me) |
+| dependency guard (product) | PreToolUse | Blocks `npm install <new pkg>` until approved (Task 5). IDE check passed Nov 29: it blocked a real agent install |
 - How they improved the process:
   - `log-usage` gives a timestamped record of what changed in every agent turn for zero credits. It is the raw material for this write-up.
   - `test-core-on-save` runs the property tests on every save of a core file, so a broken rule shows up immediately.
-  - `commit-after-task` only fires for spec tasks run with Kiro's task button. In Tasks 2-4 the tasks ran through sub-agents instead, so the commit rule was enforced by steering and the orchestrator. Every task still ended with a commit and push.
+  - `commit-after-task` only fires for spec tasks run with Kiro's task button. The tasks ran through sub-agents instead (Tasks 2-4 and later), so the commit rule was enforced by steering and the orchestrator. Every task still ended with a commit and push.
+  - The dependency guard is the hook that shaped the process most: Task 5 took about 400 credits because every review round found a new way around it. That led to the 2-review-round limit in `structure.md`.
 - **(Vedant):**
 
 ## 4. Spec-driven development vs vibe coding
-- One spec per feature in `.kiro/specs/<feature>/`, EARS requirements, PBT properties listed in design.
-- Task 1 (scaffolding) was done without a spec, from a written plan; feature work starts with specs in Task 2.
+- One spec per feature in `.kiro/specs/<feature>/` (10 specs: review-engine, structure-map, ai-chain, seance-init, seance-sync, seance-quiz, hosted-api, web-app, mcp-server, release), EARS requirements, PBT properties listed in design, and a `tasks.md` that the builder ticks off.
+- Task 1 (scaffolding) was done without a spec, from a written plan; feature work started with specs in Task 2.
 - Structure: each spec has numbered EARS requirements, an "Open questions (defaults chosen)" list, TypeScript types, a table of correctness properties for fast-check, and example tests with exact expected values. The architect flags 2-3 open questions as product decisions; I answer those, and the rest stay as documented defaults.
 - Examples where the spec prevented a mistake:
   - Task 2: the spec required the SM-2 interval to use the ease from before the update. When the reviewer showed the test for this could not fail, the fix was a one-line change to the spec's example, and the builder followed it.
   - Task 3: every review finding that was a spec gap (decorators, inheritance, CommonJS exports) went into the spec first, marked "(changed after review)". The spec now lists exactly what the structure map does and does not understand.
-  - Task 4: the spec fixed the chain behaviour up front (8 s per provider, 20 s total, no retries, 64 KB cap before parsing). That gave the property tests an exact model to check against.
+  - Task 4: the spec fixed the chain behaviour up front (8 s per provider, 20 s total, no retries, 64 KB cap before parsing; the first live test later moved the limits to 15 s and 30 s, spec first). That gave the property tests an exact model to check against.
 - Comparison with vibe coding: specs made product decisions visible before code existed. Examples: strict gate by default, a 365-day review cap, reshuffled answers on a retake. In vibe coding the model would have picked these silently. The cost is time: Task 3 took a spec, a build, two review rounds and two fix rounds.
 - Task 6: the spec's open question 18 (the first sync on a clean tree reports nothing) looked like a corner case to the builder. The reviewer showed that with a commit-before-hook workflow, which this repo uses, sync never recorded a baseline and so never reported anything. The fix went into requirement 3.6 before the code.
+- Task 13: the decision log changed five existing specs (`seance-init`, `seance-sync`, `seance-quiz`, `ai-chain`, `hosted-api`). Each addition is marked "(added Dec 1: decision log)" in the spec, so the feature can be traced from requirement to code. The review found a bug (a decision question dropped by the MCQ cap) that was a spec gap, so `ai-chain` 3.8 was changed first (reserved slot) and then the code.
+- Task 10 prep: the release spec (`.kiro/specs/release/`) fixed how the CLI is bundled (`bundleDependencies` plus a `prepack` copy of the private `core` and `ai` packages) before any packing, and listed 9 open questions with the default taken for each. The pack check then ran against that spec.
 - **(Vedant):**
 
 ## 5. Steering docs
 - Always-on (under 60 lines total): `product.md`, `tech.md`, `structure.md`, `security.md`.
 - Manual: `model-budget.md` (load with `#model-budget`).
 - Strategy: keep always-on files tiny because they are resent every turn; point agents to `PROJECT.md` instead of scanning the repo. Seance's own product idea saves credits while building Seance.
-- Biggest difference so far: the `security.md` rule "avoid versions published in the last 7 days". It made Kiro check package ages before every install. It found too-new versions of vitest, fast-check, @types/node, Babel and openai, and six too-new packages pulled in underneath them, all pinned to older versions. It also triggered a search for security news before each new package (Babel, openai, zod).
+- Biggest difference: the `security.md` rule "avoid versions published in the last 7 days". It made Kiro check package ages before every install. It found too-new versions of vitest, fast-check, @types/node, Babel and openai, and six too-new packages pulled in underneath them, all pinned to older versions. It also triggered a search for security news before each new package (Babel, openai, zod).
 - Task 13: the decision log is Seance's answer to "agents make choices nobody sees": the rule lives in generated steering, so every agent session in a Seance project is told to write it down, and `seance sync` notices when it did not.
 - Task 9: the always-on rule "avoid versions published in the last 7 days" led to Vite 8.3.8 instead of 8.4.0 (4 days old), @types/react 19.3.0 instead of 19.3.3, and a search that found Vite's critical dev-server advisory of Nov 10 (GHSA-p4f5-76q4-ffq7, fixed in 8.3.7), so the pinned version is a patched one and the spec forbids exposing the dev server. The same check ruled out jsdom 31, which needs a newer Node than this machine has, so the web tests run in node.
+- Task 11: the same rule met its limit. `@modelcontextprotocol/sdk` 1.32.2 pulled in 4 packages under 7 days old. Three (`hono`, `ip-address`, `jose`) were pinned older with `overrides`. The fourth, `cross-spawn`, could not be: every version older than 7.1.2 has a critical Windows command injection advisory (GHSA-ghv9-86vm-4v8m) and `npm audit` fails on it. So `cross-spawn` 7.1.2 (2 days old) is a recorded exception in `PROJECT.md`, and the steering rule stayed unchanged.
 - Steering also records my own working preferences as rules. "Commit and push after every task" and "fix every review finding now, not later" were added during the build after I asked for them, and every later session follows them.
 - **(Vedant):**
 
@@ -71,12 +90,13 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - Task 11: Seance has its own MCP server, `seance mcp` (stdio). It gives Kiro five tools: `get_project_context` (PROJECT.md and a structure summary), `get_due_reviews`, `get_decisions` (latest `DECISIONS.md` entries), `start_quiz` and `submit_answer`. A Kiro chat can quiz the developer on the latest change one question at a time, and missed questions become the same SM-2 cards that `seance review` uses.
 - The answers never leave the server before the developer answers. The reviewer found that the first build's question ids (`async-pick:loadUser`) contained the correct answer, so the calling model could see it. Ids are now `q1..qN`, and a property test checks values, not only key names.
 - The spec's design cites kiro.dev for the `mcp.json` fields, the agent `tools` selectors (`@seance`, `@server/tool`) and the power format. The architect checked them before designing.
-- Kiro's own permission rules deny agent writes under `.kiro/settings/`, so this repo's registration file has to be created by hand (TEST_PLAN.md).
+- Kiro's own permission rules deny agent writes under `.kiro/settings/`, so this repo's registration file has to be created by hand (TEST_PLAN.md). It does not exist yet, so 3 tests in `mcp-settings.test.ts` are skipped.
+- What is verified and what is not: an automated stdio test spawns the built CLI and plays a full quiz through the SDK client, and the packed CLI answered `initialize` and listed 5 tools (release spec). Not yet done: a quiz inside a Kiro IDE chat or the Kiro CLI through `seance-tutor` (me, `TEST_PLAN.md`).
 - **(Vedant):**
 
 ## 7. Property-based testing
-- fast-check wired up in Task 1 (smoke property on the PROJECT.md marker check).
-- Planned properties: SM-2 ease never below 1.3; q<3 resets repetitions; intervals never shrink on successes; score in [0,1]; strict gate never passes below pass mark; PROJECT.md merge preserves text outside markers and is idempotent; correct answer always among choices.
+- fast-check wired up in Task 1 (smoke property on the PROJECT.md marker check). `npm test` today runs 1,531 tests (3 skipped, see section 6).
+- Properties from the brief, all implemented: SM-2 ease never below 1.3; q<3 resets repetitions; intervals never shrink on successes; score in [0,1]; strict gate never passes below pass mark; PROJECT.md merge preserves text outside markers and is idempotent; correct answer always among choices.
 - Task 2: 18 properties across `sm2.test.ts`, `gate.test.ts`, `scoring.test.ts`: the 14 from the design table (P1-P13 plus P4a) and 4 added after review (P9a, P9b, P10a, P10b). The gate properties now use a generator that often makes score equal passMark.
 - Bugs PBT caught: none in Task 2; the original 14 properties passed on the first run, so the checks were written from the spec's algorithm. The properties still pin the rules (ease floor, 365-day cap, strict gate) against later edits. One property needed a small adjustment: P8 expects score 0, not 1, for an empty quiz (req 3.8).
 - The reviewer agent found that the spec's own "old ease" example used q=4, which leaves ease unchanged, so the test could not fail; and a spec gap where a card with interval 0 stayed due today forever. Both fixed before Task 3.
@@ -86,16 +106,23 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - Task 7: properties P1-P9 for the quiz logic: `toPlainText` leaves no escape, control or bidi character for any input, reshuffled choices keep the same correct answer, a question is missed exactly when its SM-2 quality is below 3, card keys ignore ids and choice order, and the state stays under its caps. Bug found in the tests, not the code: the reviewer showed that P6 never reached the "card already exists" branch, because random questions almost never matched random cards. The generator now draws some questions from the state's own cards, and the property asserts that all three branches ran.
 - Task 9: W1-W11 for the web logic: quiz assembly always gives valid questions for any reply, reading an API reply never throws for any status and text, a pasted file that passes the check always fits the 100 KB request, every failure maps to a short fixed message, stored state never crashes and keeps at most 200 valid cards for any string, the answer reducer matches an independent oracle for any action sequence, `displayText` leaves no control or bidi character, and (after review) the screen guard drops a late reply exactly when the user changed screen. The reviewer's `__proto__` card idea was checked: zod already drops that key, so the revert of the fix could not fail; the test now pins the dropped-card count instead.
 - Task 13: DL1-DL7 on the `DECISIONS.md` parser (never throws on any string, a rendered entry parses back to itself, caps hold), DS1 on the sync check and DQ1-DQ4 on the decision-question checks.
+- Task 11: M1-M10 on the MCP tools (no answer revealed before submission, output caps, input schemas, session caps). A property test checks values, not only key names, after the reviewer found the answer inside a question id.
+- Pattern across tasks: the properties passed on the first run almost every time, so the useful check was to break the code on purpose (mutation) and see a property fail. The bugs that mattered (planted `git.exe`, answer in the id, dropped decision question) were found by the reviewer with real commands, not by properties. The clear finds by PBT itself were P6 in Task 5 (normalising a BOM or CRLF text twice differed from once) and P10 in Task 4 (a spec gap: a key point made only of stop words).
 - **(Vedant):**
 
 ## 8. Kiro powers
 - Task 11: Seance is packaged as a power in `packages/power/`: `plugin.json`, an `mcp.json` that starts the published CLI's `mcp` command (pinned `npx -y <name>@<version>`, name fixed in Task 10), a `quiz-me` skill (call `start_quiz`, ask one question at a time, call `submit_answer`, report the score) and `dev.kiro/INSTRUCTIONS.md`. Kiro renames a power's server on install, so the generated `seance-tutor` agent lists both `@seance` and `@power-seance-seance`.
-- Planned: Netlify power for deploy (Task 10).
+- Pack check (Task 10 prep): the packed `seance-cli` is 203 kB with 186 files and bundles `@seance/core` and `@seance/ai`. The power's `mcp.json` pins `seance-cli@0.1.0`, and a test keeps it in step with the CLI version. The package is not on npm yet, so the power cannot start its server from a fresh machine until Vedant publishes.
+- Not tested yet: installing the power in the Kiro IDE or CLI (`TEST_PLAN.md`).
+- Netlify power: deploy not done. The config is ready (`apps/web/netlify.toml`, CSP headers, SPA redirect), and Vedant runs the deploy. TODO: after the deploy, note here what the power did and how long it took.
 - **(Vedant):**
 
 ## 9. Hand-written vs generated
 - Task 1: the plan and the model/credit rules came from my conversation with Kiro; the scaffolding files were generated by Kiro (Sonnet 5.5) in a Vibe session.
 - Tasks 2-9: specs and code were generated by the custom agents (Task 8: asking before the CLI sends code, two rate-limit layers and the hosted time limits were my decisions; Task 9: I told the orchestrator to take the recommended defaults). My part was the product decisions in each spec (strict gate default, 365-day cap, rounded ease, keeping SM-2 over FSRS, reshuffling answers on retakes, the `openai` SDK over LangChain) and approving each step.
+- Tasks 10 prep, 11 and 13: specs and code were generated by the agents, and the product decisions were taken by the orchestrator as the recommended default while I was away. I approved the decision-log feature itself on Dec 1 (it is in the brief). The defaults are listed in `TEST_PLAN.md` for me to review.
+- Task 12 docs (README, `packages/cli/README.md`, Devpost text, video script, this file): written by the `builder` agent from an IDE orchestrator chat, every claim checked against the code. Not Kiro Web. The social post and the blog are mine to write. I also do the recording.
+- By hand: the product decisions named above. Still mine to do: `.kiro/settings/mcp.json` (agents may not write there), the manual checks in `TEST_PLAN.md`, the deploy and the npm publish. Everything else in the repo, including the first drafts of this file, was generated.
 - **(Vedant):**
 
 ## Task log
@@ -183,7 +210,7 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - What was implemented:
   - Three API endpoints as Netlify Functions in `apps/web/netlify/functions/`: `POST /api/structure` (structure map of pasted files), `POST /api/quiz` (5 questions from the AI chain, or structural questions when every provider fails) and `POST /api/grade` (grade an "explain" answer, keyword grading as fallback). Provider keys stay on the server.
   - Every request is checked in a fixed order: method, per-IP rate limit, content type, a 100 KB body cap counted while reading, then a strict zod schema. Errors are short JSON messages with no internals. The API builds the structure map itself from the files, so it never trusts a map from the client.
-  - Hosted AI limits: 10 s per provider and 20 s total, never above 15 s / 24 s whatever the env says, so a request fits the Netlify function limit with room to spare.
+  - Hosted AI limits: 10 s per provider and 20 s total by default; the env can change them, capped at 15 s / 24 s, so a request fits the Netlify function limit with room to spare.
   - What each endpoint returns: `/api/structure` gives the structure map (files, imports, exports, functions, classes, calls) for up to 50 pasted JS/TS files; `/api/quiz` gives 5 questions plus `servedBy` (`gemini`, `nvidia`, `openrouter` or `structural`) and the model name; `/api/grade` gives a score from 0 to 1, plain-text feedback and `rough: true` when only keywords were matched. The web app (Task 9) and the CLI share the request and response schemas from `@seance/core`.
   - Errors a user can meet, each as `{ error: { code, message } }` with a friendly message: wrong method (405), too many requests with a `Retry-After` header (429), not JSON (415), body over 100 KB (413), invalid JSON or a field that breaks the schema (400, with the field path but no zod text), a map over the caps (422). A provider failure is never an error: the reply is still 200, with structural questions or a keyword grade.
   - New pure modules in `packages/core` (property-tested): `api-schemas.ts` (request and response shapes with caps), `structure-map-schema.ts` (capped map schema: 50 files, 2,000 entries per list, 500 characters per name), `api-errors.ts` (error codes and messages), `rate-limit.ts` (fixed-window counter per client key, at most 5,000 keys, IPv6 grouped by /64) and `api-client.ts` (CLI helpers: API URL check, fitting files under 100 KB, reply parsers). `packages/ai/src/hosted-config.ts` clamps the time limits. The HTTP part lives in `apps/web/netlify/lib/` (streamed body reader, handlers with injected env, clock, limiter and AI client), and the three entry files in `netlify/functions/` only wire them up and declare the route and Netlify rate-limit rule.
@@ -230,6 +257,21 @@ Three agents in `.kiro/agents/`, each pinned to a model to control credit spend:
 - Tests: 1,511 passing in the repo (core 985 and cli about 276 after the fixes), with properties M1-M10 (no answer revealed before submission, output caps, input schemas, session caps). One stdio test spawns the built CLI and plays a full quiz through the SDK client.
 - Review: round 1 found one blocker (question ids contained the correct answer) and should-fix items: the missing `.kiro/settings/mcp.json`, the young `cross-spawn`, and a cap test that strict-schema rejection alone could pass. All were fixed spec first, and each fix was checked by reverting it. Round 2 checked only the fixes and said "OK to commit".
 - Pending (user): create `.kiro/settings/mcp.json` (agents may not write there), then the IDE chat and Kiro CLI checks in `TEST_PLAN.md`.
+
+### Task 10 prep: publishable CLI and Netlify config (Dec 1, spec `.kiro/specs/release/`, orchestrator chat with sub-agents, Vedant away)
+- What was prepared (no login, no deploy, no publish):
+  - `packages/cli` is now the npm package `seance-cli` 0.1.0 (bin `seance`, MIT, Node >= 22.13, `files`: `dist`, `README.md`, `LICENSE`). `@seance/core` and `@seance/ai` stay private and are listed in `bundleDependencies`; a `prepack` script (`scripts/pack-bundled.mjs`) builds them and copies real copies into `packages/cli/node_modules/@seance/`, and `postpack` removes the copies (a symlink is unlinked, never followed). Their runtime dependencies (`@babel/parser`, `@babel/types`, `zod`, `openai`) are direct dependencies of `seance-cli` at the same exact versions, so the lockfile gained no new package.
+  - `apps/web/netlify.toml`: build command, publish folder, functions folder, `NODE_VERSION = "22"`, a single-page-app redirect and the security headers (CSP, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `X-Frame-Options: DENY`). `netlify dev` serves a fresh build through `vite preview` so the same CSP applies locally; Vite binds to `127.0.0.1`.
+  - `DEFAULT_API_URL` in the CLI stays `undefined` until the first deploy.
+- Pack check results (run by the orchestrator chat): `npm pack` gave `seance-cli-0.1.0.tgz` (203 kB, 186 files) with core and ai bundled and no `src/`, tests, `.env`, `.seance/` or `.kiro/`. Installed into an empty temp project: 125 packages, 0 vulnerabilities, `seance --version` prints 0.1.0. `init --yes` created 12 files including `DECISIONS.md`; the first `sync` recorded a baseline, the second updated PROJECT.md, saved 5 questions and warned that `DECISIONS.md` had no new entry; `review` with no cards exited cleanly; `quiz` refused to run without a terminal (expected); `seance mcp` answered `initialize` and listed 5 tools. The name `seance-cli` is free on npm (`seance` is taken).
+- The WinRAR stall: the agent session for the pack check stalled because Windows opens `.tgz` files with WinRAR, so a command line that was only the tarball path opened WinRAR instead of running anything. The orchestrator chat finished the check directly. The same session had done Tasks 13 and 11 first; the three together cost about 325 credits, plus about 23 for the orchestrator's pack check (Credit log).
+- Defaults taken while Vedant was away (spec open questions 1-9): bundling through `bundleDependencies` and not a rewritten `dist/vendor/` copy; Netlify base directory unset, so local `netlify dev` runs from the repo root with `--filter @seance/web`; dev serves a built app, so no hot reload; `Referrer-Policy: no-referrer`; `NODE_VERSION = "22"`. Known limits: the root `overrides` do not reach users who install `seance-cli`; `--provenance` needs a CI with OIDC; the redirect-versus-function order is from Netlify's docs and is only confirmed by the private-window check after the deploy.
+- Pending (user): the Netlify deploy (with the Netlify power), the npm publish, setting `DEFAULT_API_URL`, and the private-window check. TODO: record the result here.
+
+### Task 12: docs and submission text (builder agent, IDE orchestrator chat)
+- What was written: `README.md` (what it is, privacy, run locally in 5 commands, security choices), `packages/cli/README.md` (the npm page), `DEVPOST.md`, `VIDEO_SCRIPT.md` (under 3 minutes, with a recording checklist) and the updates in this file. Each command, flag, screen label and limit was checked against the code (`--help` output, `apps/web/src/screens/`, `apps/web/netlify/`, `packages/core/src/rate-limit.ts`), and `npm test` was run (1,531 passed, 3 skipped).
+- Not Kiro Web: the brief planned the README as a Kiro Web cloud session. It was done in the IDE instead, because Web has not been used (section 1).
+- Placeholders left for Vedant: `TODO: live URL`, `TODO: video URL`, `TODO: after publish`. Credits for this task: not recorded yet; add the balance to the Credit log.
 
 ## Credit log
 Start: 3,995 credits (Nov 26). Checkpoints: Nov 27 >= 3,300, Nov 29 >= 2,400, Dec 1 >= 1,400, Dec 3 >= 600.

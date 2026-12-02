@@ -1,5 +1,5 @@
 // The chain config of the hosted API (Task 8, D3 decided by Vedant Nov 30): the same providers as `readChainConfig`,
-// but with shorter time limits so a request fits the Netlify function time limit. Env can lower the limits, never raise them.
+// but with shorter default time limits (10 s per provider, 20 s per chain) so a request fits the Netlify function time limit. Env can change them, capped at 15 s and 24 s.
 import { readChainConfig } from "./providers.js";
 import type { ChainConfig, Env } from "./providers.js";
 

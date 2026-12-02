@@ -1,0 +1,38 @@
+# Seance: demo video script (target 2:55, limit 3:00)
+
+Speaker: Vedant. First person, plain words, normal speed (about 140 words a minute). The narration column is exactly what to say. Total: see "Word count" at the end.
+
+## Shots
+
+| # | Time | On screen | Say |
+|---|---|---|---|
+| 1 | 0:00-0:20 | Web app (live URL or `netlify dev`). Click **Summon the demo project**. The **Structure map** screen shows files with imports, exports and functions. Click **Summon the questions**, wait for the **The spirits ask...** screen, and stop on the first question with its **Grounded in** box (file and function). Alternative if the web app is not ready: `seance quiz --offline` in a terminal (map summary, then question 1). | "This is Seance. It parses the code an AI just wrote into a real structure map: files, exports, functions, calls. Then it asks me questions about that map. This question points at a real function in a real file." |
+| 2 | 0:20-0:28 | Title card: "AI writes the code. Do you understand it?" | "The problem: AI agents write code beginners can't explain, and they skip good practice. Seance goes after both." |
+| 3 | 0:28-0:50 | Terminal in the prepared test project: `seance init --yes --name demo --description "A small task tracker"`. Scroll the list of files it wrote (steering, hooks, `seance-tutor`, `PROJECT.md`, `DECISIONS.md`). Cut to the Kiro IDE chat: ask "Add lodash to this project." The dependency guard message appears: "Seance dependency guard blocked this command because it adds: lodash". | "One command, `seance init`, writes rules for the agent, a PROJECT.md, hooks and a tutor agent. Now I ask Kiro to add a package. The dependency guard blocks it and tells the agent to ask me first." |
+| 4 | 0:50-1:10 | Kiro IDE: a spec task finishes, the **Seance sync** hook runs. Open `PROJECT.md`: the **Latest change** table and **Changelog** between the `seance:auto` markers. Then the terminal line: "no new entry in DECISIONS.md since the last sync; the agent should add one after each task". | "After each Kiro task, a hook runs `seance sync`. PROJECT.md updates itself from the git diff. If the agent skipped its decision-log entry, sync warns me." |
+| 5 | 1:10-1:30 | Terminal, keys set in the shell: `seance quiz`. Show the notice line ("sending code from ... to your AI providers"), the map summary, the line "Questions by gemini (model name)". Answer one multiple-choice question (cut the rest), show "Not quite. The answer is: ...". Cut to the score line. | "`seance quiz` shows the map, then asks five questions. This line shows which provider wrote them. If every provider fails, the questions still come from the code structure." |
+| 6 | 1:30-1:40 | Terminal: `seance review`. A due card appears with reshuffled choices. Answer it. | "Every question I miss becomes a card on an SM-2 schedule, the 1987 spaced-repetition rule. `seance review` brings it back when it is due." |
+| 7 | 1:40-2:02 | Kiro IDE chat with the `seance-tutor` agent: type "quiz me". Show the `start_quiz` tool call, one question in the chat, my answer, the `submit_answer` call and the result. | "Inside Kiro, the same quiz runs over MCP. The agent asks, I answer, and the answer key stays on the server until I submit." |
+| 8 | 2:02-2:22 | Private browser window on the live URL. Paste a short file into **Or paste your own file**, press **Summon**. The **Send your code?** dialog appears. Click **Yes, send**, then **Summon the questions**, answer one question and cut to **Results**: score, the provider line, the **Banish doubts** button. | "On the web, I paste a file. Seance asks before it sends the code anywhere. The results show which provider made the questions." |
+| 9 | 2:22-2:44 | Fast montage, about 3 s each: `.kiro/specs/` folder; `.kiro/agents/` (architect, builder, reviewer); `.kiro/hooks/`; `.kiro/steering/`; test output "1,531 passed"; `DECISIONS.md`. | "Kiro built this: ten specs, three custom agents, hooks, steering, an MCP server and property tests. The reviewer agent found bugs that passing tests missed." |
+| 10 | 2:44-2:55 | End card: logo text "Seance", `TODO: live URL`, GitHub repo `Vedant224/Kiroween`. | "Seance. Let AI write the code, and still understand it. Try it at the link below." |
+
+## Word count
+
+Narration only (the Say column): 260 words in 10 shots (39, 18, 37, 26, 28, 24, 24, 23, 25, 16), which is about 1:51 of speech at 140 words a minute. The rest of the 2:55 is screen time with no talking (typing, tool calls, the montage). The limit from the plan was about 400 words, so a sentence can be added in shots 5 and 7 if the timing feels empty. Recount after any edit by pasting the Say cells into a word counter.
+
+## Prepare before recording
+
+- [ ] **Live site:** deployed on Netlify with `GEMINI_API_KEY`, `GEMINI_MODEL` (and the NVIDIA or OpenRouter variables, if used) set as Netlify env vars. Open it in a private window once and take a quiz, so the first call is not cold (TODO: live URL).
+- [ ] **Test project** (not this repo): a small JS/TS project with `git init`, a `.gitignore` that lists `node_modules`, one commit, and 2-3 files with functions. A short browser-ready paste file for shot 8 (about 20 lines, no secrets).
+- [ ] **CLI on the path:** `seance` works in the test project. Until the npm publish, make an alias or a function that runs `node <path-to-clone>/packages/cli/dist/index.js`. Run `npm test` in the clone first, because it builds `dist`.
+- [ ] **AI keys for shot 5:** `GEMINI_API_KEY` and `GEMINI_MODEL` set in the shell that runs `seance quiz` (the CLI does not read `.env`). Do a dry run: the quiz output must show "Questions by gemini" and not "Questions from the code structure". Keep the keys off screen: check the terminal history and scrollback.
+- [ ] **Shot 3, guard:** `seance init` done in the test project and the project opened in the Kiro IDE. Run the "Add lodash" prompt once beforehand to see the block message, then remove the change.
+- [ ] **Shot 4, sync hook:** the IDE check for the `Seance sync` hook is still open in `PROJECT.md`. Run a real spec task in the test project and confirm the hook fires and PROJECT.md updates. If it does not, show `seance sync` run by hand and say nothing about the hook firing.
+- [ ] **Shot 4, warning:** the "no new entry in DECISIONS.md" line only appears on a sync after a change with no new entry, and never on the first sync (that one only records a baseline). Sync once first, then make a change and sync again.
+- [ ] **Shot 6, due card:** a missed question becomes a card due tomorrow, so `seance review` has nothing today. Miss a question the day before, or in the scratch project set a card's `dueAt` in `.seance/state.json` to today's date. Never do this in the real repo.
+- [ ] **Shot 7, MCP:** `.kiro/settings/mcp.json` created in the test project (content in `TEST_PLAN.md`) or the Seance power installed. The power runs `npx -y seance-cli@0.1.0 mcp`, which needs the npm publish; before that, point `mcp.json` at the local `dist`. Check the tool names `start_quiz` and `submit_answer` show up in the chat.
+- [ ] **Shot 8, web:** a private window with no saved consent (localStorage empty), so the **Send your code?** dialog appears. Do not tick "Don't ask again on this device".
+- [ ] **Shot 9, montage:** open the folders and the test output beforehand. Run `npm test` and keep the final summary on screen for 3 seconds.
+- [ ] **Screen:** terminal font 18 pt or larger, dark theme, notifications off, no `.env` or key visible anywhere.
+- [ ] **Time:** record each shot on its own, then join them. Export under 3:00 and check the length. Add `TODO: live URL` and `TODO: video URL` to the Devpost form after uploading.
