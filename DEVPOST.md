@@ -33,7 +33,7 @@ Kiro wrote nearly all of it, under rules we set.
 - **Hooks:** test on save, usage log on every turn, commit after each task. In the product: `seance sync` on PostTaskExec and a PreToolUse dependency guard.
 - **Steering:** four short always-on files and one manual budget file. A rule against packages younger than 7 days made Kiro pin older versions of vitest, Babel and Vite.
 - **MCP and powers:** Seance's own MCP server (5 tools, stdio) and a Kiro power with a `quiz-me` skill.
-- **Property-based testing:** vitest and fast-check cover SM-2, the gate, scoring, the structure map, question generation, the AI checks, the PROJECT.md merge and the MCP tools. 1,531 tests pass.
+- **Property-based testing:** vitest and fast-check cover SM-2, the gate, scoring, the structure map, question generation, the AI checks, the PROJECT.md merge and the MCP tools. 1,611 tests pass.
 
 Details and credit costs: `docs/KIRO_USAGE.md`. The decision log of the project itself: `DECISIONS.md`.
 

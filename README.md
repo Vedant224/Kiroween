@@ -58,14 +58,17 @@ Then open http://localhost:8888. The `dev` command builds the web app and serves
 
 ### Use the CLI on your own project
 
-The CLI is not on npm yet. After `npm test` has built it, run it from your project folder with the path to your clone:
+Install it in your project (Node >= 22.13, inside a git repo):
 
+```powershell
+npm install --save-dev seance-cli
+npx seance init
+npx seance sync
+npx seance quiz
+npx seance review
 ```
-node <path-to-clone>/packages/cli/dist/index.js init
-node <path-to-clone>/packages/cli/dist/index.js sync
-node <path-to-clone>/packages/cli/dist/index.js quiz --offline
-node <path-to-clone>/packages/cli/dist/index.js review
-```
+
+To run it from a clone instead, use `node <path-to-clone>/packages/cli/dist/index.js <command>` after `npm test` has built it.
 
 Your project needs a `.gitignore` that lists `node_modules`. Without one, `git` lists every file inside `node_modules` as untracked, and `sync` reads at most 1 MB of git output, so it can stop with a message instead of updating `PROJECT.md`.
 
@@ -115,7 +118,7 @@ docs/           KIRO_USAGE.md, usage-log.md
 ## Tests
 
 ```
-npm test            # builds core, ai and the CLI, then runs every test (1,531 pass, 3 skipped)
+npm test            # builds core, ai and the CLI, then runs every test (1,611 pass, 3 skipped)
 npm run typecheck
 ```
 
