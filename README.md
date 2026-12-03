@@ -12,6 +12,24 @@ Built for Kiroween 2026 (Frankenstein category): a terminal tool, a compiler's p
 
 Beginners let AI agents write code they cannot explain, and the agents often skip good practice (unpinned packages, no tests, no notes on why a choice was made).
 
+## Why a decision log: the in-between
+
+Kiro specs cover the start of a project: requirements, design and tasks say what we plan to build. Nothing records what happens in between, while the project is actually being built: where the agent got stuck, which options it weighed, what it chose and why. Plans and reality drift apart.
+
+| Stage | Covered by | Answers |
+|---|---|---|
+| Start | Kiro specs | What we plan to build |
+| In between, across the whole project | `DECISIONS.md` and `PROJECT.md` (Seance) | What actually got built, and why |
+| Later | `seance quiz` and `seance review` | Do you still remember and understand it? |
+
+`DECISIONS.md` is a memory for humans first. The agent writes an entry after every task, even when it works on its own, and you read it later instead of replaying hours of chat. It works like comments in human-written code, but for the reasons behind the code.
+
+It is a memory for AI too. A chat's memory lives in one session, one tool and one model. `DECISIONS.md` lives in git, so it survives a new session, a switch to a different model or IDE, a new teammate, and a long conversation that gets compressed or cluttered. The next agent reads it instead of every old chat.
+
+Then Seance checks the human side: the quiz asks about the code and about these decisions, and spaced repetition brings back what you forgot, weeks or months later. You can also read a repo someone else wrote and take the quiz to check you understood it.
+
+**Next:** split `DECISIONS.md` into sections per feature (and per later add-on), so each part of the project has its own history.
+
 ## What it does
 
 **Quizzes on a real structure map (the core idea).** Seance parses JS/TS files with `@babel/parser` and builds a map of what the code contains. Every code question points to a real file (and to the function, when there is one), and the web app shows them. The decision question is about the latest `DECISIONS.md` entry, not the map. With no AI at all, the questions still come from the map.

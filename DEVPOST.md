@@ -13,6 +13,8 @@
 
 Beginners now let AI agents write most of their code. They ship it without being able to explain it, and the agents often skip good practice: unpinned packages, no tests, no record of why a choice was made. We wanted a tool that lets the agent keep writing and makes the developer keep understanding.
 
+Kiro's specs plan what to build at the start. What was missing is the in-between: a record of what actually happened while the project was built, and why. Seance's `DECISIONS.md` is that record. The agent writes it as it works, a human reads it later, and a new session, model or IDE can pick it up when the chat context is gone or compressed. The quiz then checks that you still remember it, now and months later.
+
 ## What it does
 
 Seance parses the files your AI just changed into a real structure map (imports, exports, functions, classes, calls). It then asks questions about that map and brings the concepts you miss back with SM-2 spaced repetition.
@@ -58,6 +60,7 @@ Details and credit costs: `docs/KIRO_USAGE.md`. The decision log of the project 
 - Always-on steering must stay short, because it is sent on every turn.
 
 ## What's next
+- Split `DECISIONS.md` into sections per feature and per add-on, so each part of the project has its own history.
 
 Publish `seance-cli` to npm, deploy the web app, try the Kiro CLI and Kiro Web, and test with bootcamp students.
 
