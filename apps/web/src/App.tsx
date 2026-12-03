@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { assembleQuiz, emptyState, nextDueDate, reorderChoices } from "@seance/core";
 import type { AssembledQuiz, QuizItem, QuizSummary, SourceFile, StructureMap } from "@seance/core";
+import { NightSky } from "./components/halloween.js";
 import { TopBar } from "./components/top-bar.js";
 import type { Screen } from "./components/top-bar.js";
 import { DEMO_FILES } from "./demo/demo-files.js";
@@ -163,6 +164,7 @@ export function App() {
 
   return (
     <>
+      <NightSky />
       <TopBar screen={screen} dueCount={due.length} onGo={setScreen} />
       <main className="mx-auto max-w-4xl p-4">
         {screen === "summon" ? (

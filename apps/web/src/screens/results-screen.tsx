@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import type { AssembledQuiz, QuizSummary, StructureMap } from "@seance/core";
 import { GroundedIn } from "../components/grounded-in.js";
+import { Ghost, Pumpkin } from "../components/halloween.js";
 import { Button } from "../components/ui/button.js";
 import { Card } from "../components/ui/card.js";
 import type { AnswerFlow } from "../lib/answer-flow.js";
@@ -63,13 +64,17 @@ export function ResultsScreen({ summary, flow, quiz, map, saveNote, onRetake, on
       <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">
         The spirits have spoken
       </h1>
-      <Card>
-        <p className="text-3xl font-bold text-accent">{percent(summary.result.score)}%</p>
-        <p className="text-sm text-muted">Pass mark {percent(summary.passMark)}%</p>
-        <p className="mt-2 font-semibold">{summary.gate.understood ? "The spirits are satisfied." : "Doubts remain."}</p>
-        {missed.length === 0 ? null : <p className="mt-1">Missed concepts: {missed.map((concept) => displayText(concept, 60)).join(", ")}</p>}
-        <p className="mt-2 text-sm text-muted">{servedByLine(quiz)}</p>
-        <p className="mt-1 text-sm">{saveNote}</p>
+      <Card className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-3xl font-bold text-accent">{percent(summary.result.score)}%</p>
+          <p className="text-sm text-muted">Pass mark {percent(summary.passMark)}%</p>
+          <p className="mt-2 font-semibold">{summary.gate.understood ? "The spirits are satisfied." : "Doubts remain."}</p>
+          {missed.length === 0 ? null : <p className="mt-1">Missed concepts: {missed.map((concept) => displayText(concept, 60)).join(", ")}</p>}
+          <p className="mt-2 text-sm text-muted">{servedByLine(quiz)}</p>
+          <p className="mt-1 text-sm">{saveNote}</p>
+        </div>
+        {/* Plain decoration: a jack-o'-lantern when the gate is passed, a spooky ghost when doubts remain. */}
+        {summary.gate.understood ? <Pumpkin className="glow-orange bob size-16 shrink-0" /> : <Ghost mood="spooky" className="glow-purple bob size-16 shrink-0" />}
       </Card>
       <div className="flex flex-wrap gap-2">
         <Button onClick={onRetake}>Banish doubts</Button>

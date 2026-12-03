@@ -5,11 +5,12 @@ import type { ComponentProps } from "react";
 import { FOCUS_RING, cn } from "../../lib/utils.js";
 
 const buttonVariants = cva(
-  `inline-flex cursor-pointer items-center justify-center rounded-md px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`,
+  `inline-flex cursor-pointer items-center justify-center rounded-md px-4 py-2 text-sm font-semibold transition-[color,background-color,box-shadow] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`,
   {
     variants: {
       variant: {
-        default: "bg-accent text-accent-foreground hover:bg-accent/90",
+        default:
+          "bg-accent text-accent-foreground hover:bg-accent/90 hover:shadow-[0_0_16px_rgb(255_138_61/0.55)] focus-visible:shadow-[0_0_16px_rgb(255_138_61/0.55)] disabled:shadow-none",
         secondary: "border border-border bg-surface text-foreground hover:bg-border",
         ghost: "text-foreground hover:bg-surface",
       },

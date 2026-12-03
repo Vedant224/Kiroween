@@ -1,4 +1,6 @@
-/* Seance styles: Tailwind plus the dark theme. The colors must match THEME in src/lib/theme.ts (a test compares them). */
+/* Seance styles: Tailwind plus the dark theme. The colors must match THEME in src/lib/theme.ts (a test compares them).
+   Halloween theme (added Dec 2): the night sky, cards, logo and heading glow below. The decorations live in
+   src/components/halloween.tsx. All motion sits inside the one prefers-reduced-motion block at the end of this file. */
 @import "tailwindcss";
 
 @theme {
@@ -11,14 +13,307 @@
   --color-danger: #ff7a7a;
   --color-success: #7ee0a1;
   --color-border: #2a2638;
+  /* Halloween purple, used only for glows and borders (never for text). */
+  --color-witch: #a876ff;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
 body {
   margin: 0;
+  min-height: 100vh;
   background-color: var(--color-background);
+  /* Night-purple at the top fading to near black; fixed so it does not stretch on long pages. */
+  background-image: linear-gradient(180deg, #17102b 0%, #0f0b1a 45%, #08070d 100%);
+  background-attachment: fixed;
   color: var(--color-foreground);
   font-family: var(--font-sans);
   line-height: 1.5;
+}
+
+::selection {
+  background: rgb(255 138 61 / 0.35);
+}
+
+/* ---- Components (a Tailwind utility on the same element still wins, for example border-accent) ---- */
+@layer components {
+  /* Translucent dark card with a faint purple and orange glow. */
+  .card-glow {
+    box-shadow:
+      0 0 22px -10px rgb(168 118 255 / 0.55),
+      0 0 12px -8px rgb(255 138 61 / 0.4);
+  }
+
+  /* Logo text: orange to purple, with a soft glow. The fallback color is the accent. */
+  .logo-text {
+    color: var(--color-accent);
+    filter: drop-shadow(0 0 8px rgb(255 138 61 / 0.4));
+  }
+  @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+    .logo-text {
+      background-image: linear-gradient(90deg, #ff8a3d 0%, #ff9d6a 40%, #c79bff 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+  }
+}
+
+/* Headings get a faint candle glow; the flicker is added in the reduced-motion block. */
+h1 {
+  text-shadow:
+    0 0 14px rgb(255 138 61 / 0.35),
+    0 0 2px rgb(255 138 61 / 0.25);
+}
+
+/* ---- Decorations: never take pointer events, never receive focus ---- */
+.decoration {
+  pointer-events: none;
+  user-select: none;
+}
+.glow-purple {
+  filter: drop-shadow(0 0 6px rgb(190 170 255 / 0.55));
+}
+.glow-orange {
+  filter: drop-shadow(0 0 8px rgb(255 138 61 / 0.6));
+}
+
+/* The night sky is one fixed layer behind the page (z-index -1), clipped to the window. */
+.night-sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.night-stars {
+  position: absolute;
+  inset: 0 0 45% 0;
+  background-image:
+    radial-gradient(circle 1.4px at 6% 14%, rgb(255 255 255 / 0.8), transparent),
+    radial-gradient(circle 1px at 13% 38%, rgb(255 255 255 / 0.6), transparent),
+    radial-gradient(circle 1.2px at 21% 9%, rgb(255 240 220 / 0.7), transparent),
+    radial-gradient(circle 1px at 29% 52%, rgb(255 255 255 / 0.5), transparent),
+    radial-gradient(circle 1.4px at 37% 24%, rgb(255 255 255 / 0.75), transparent),
+    radial-gradient(circle 1px at 44% 7%, rgb(255 255 255 / 0.55), transparent),
+    radial-gradient(circle 1.2px at 52% 41%, rgb(230 220 255 / 0.65), transparent),
+    radial-gradient(circle 1px at 58% 17%, rgb(255 255 255 / 0.5), transparent),
+    radial-gradient(circle 1.4px at 66% 33%, rgb(255 255 255 / 0.7), transparent),
+    radial-gradient(circle 1px at 73% 8%, rgb(255 255 255 / 0.55), transparent),
+    radial-gradient(circle 1.2px at 81% 47%, rgb(255 240 220 / 0.6), transparent),
+    radial-gradient(circle 1px at 88% 22%, rgb(255 255 255 / 0.5), transparent),
+    radial-gradient(circle 1.4px at 94% 56%, rgb(255 255 255 / 0.65), transparent),
+    radial-gradient(circle 1px at 97% 11%, rgb(255 255 255 / 0.55), transparent);
+}
+
+/* A faint full moon in the top-right corner: a pale disc that fades into a glow. */
+.night-moon {
+  position: absolute;
+  top: 4.5rem;
+  right: 6vw;
+  width: 7rem;
+  height: 7rem;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 38% 36%, rgb(255 244 220 / 0.2), rgb(230 220 255 / 0.1) 60%, transparent 74%);
+  box-shadow: 0 0 90px 28px rgb(190 170 255 / 0.07);
+}
+
+/* Fog: a double-width strip of soft blobs at the bottom, slid sideways in the motion block. */
+.night-fog {
+  position: absolute;
+  bottom: 0;
+  left: -50%;
+  width: 200%;
+  height: 34vh;
+}
+.night-fog-back {
+  height: 40vh;
+  background-image:
+    radial-gradient(ellipse 14% 60% at 10% 100%, rgb(140 110 200 / 0.12), transparent),
+    radial-gradient(ellipse 18% 50% at 32% 100%, rgb(120 100 190 / 0.1), transparent),
+    radial-gradient(ellipse 15% 58% at 55% 100%, rgb(150 120 210 / 0.12), transparent),
+    radial-gradient(ellipse 18% 52% at 78% 100%, rgb(120 100 190 / 0.1), transparent),
+    radial-gradient(ellipse 14% 60% at 95% 100%, rgb(140 110 200 / 0.12), transparent);
+}
+.night-fog-front {
+  background-image:
+    radial-gradient(ellipse 16% 45% at 4% 100%, rgb(190 170 230 / 0.09), transparent),
+    radial-gradient(ellipse 20% 40% at 24% 100%, rgb(170 150 220 / 0.08), transparent),
+    radial-gradient(ellipse 16% 48% at 46% 100%, rgb(200 180 240 / 0.09), transparent),
+    radial-gradient(ellipse 20% 42% at 68% 100%, rgb(170 150 220 / 0.08), transparent),
+    radial-gradient(ellipse 16% 45% at 90% 100%, rgb(190 170 230 / 0.09), transparent);
+}
+
+/* Cobwebs sit in the two bottom corners, thin and faint. The SVG is drawn from the top-left, so it is flipped. */
+.cobweb {
+  position: absolute;
+  bottom: 0;
+  width: 9rem;
+  height: 9rem;
+  color: rgb(205 195 235 / 0.2);
+}
+.cobweb-left {
+  left: 0;
+  transform: scaleY(-1);
+}
+.cobweb-right {
+  right: 0;
+  transform: scale(-1, -1);
+}
+
+/* Bats are hidden unless the user accepts motion (see the block below), so they never sit still on the page. */
+.bat {
+  display: none;
+  position: absolute;
+  left: 0;
+  width: 2.6rem;
+  color: rgb(128 104 184 / 0.8);
+}
+.bat-1 {
+  top: 9%;
+}
+.bat-2 {
+  top: 17%;
+  width: 1.8rem;
+}
+.bat-3 {
+  top: 5%;
+  width: 2.1rem;
+}
+.bat-wing {
+  transform-box: fill-box;
+}
+.bat-wing-left {
+  transform-origin: 100% 60%;
+  --tilt: 24deg;
+}
+.bat-wing-right {
+  transform-origin: 0% 60%;
+  --tilt: -24deg;
+}
+
+/* ---- Motion: only for users who have not asked for less of it ---- */
+@media (prefers-reduced-motion: no-preference) {
+  /* Candle flicker on headings: the glow wavers a little. */
+  h1 {
+    animation: candle-flicker 6s linear infinite;
+  }
+  @keyframes candle-flicker {
+    0%,
+    100% {
+      text-shadow:
+        0 0 14px rgb(255 138 61 / 0.35),
+        0 0 2px rgb(255 138 61 / 0.25);
+    }
+    9% {
+      text-shadow:
+        0 0 10px rgb(255 138 61 / 0.22),
+        0 0 2px rgb(255 138 61 / 0.15);
+    }
+    14% {
+      text-shadow:
+        0 0 17px rgb(255 138 61 / 0.42),
+        0 0 3px rgb(255 138 61 / 0.3);
+    }
+    46% {
+      text-shadow:
+        0 0 12px rgb(255 138 61 / 0.28),
+        0 0 2px rgb(255 138 61 / 0.2);
+    }
+    52% {
+      text-shadow:
+        0 0 16px rgb(255 138 61 / 0.4),
+        0 0 3px rgb(255 138 61 / 0.28);
+    }
+    78% {
+      text-shadow:
+        0 0 11px rgb(255 138 61 / 0.25),
+        0 0 2px rgb(255 138 61 / 0.18);
+    }
+  }
+
+  /* A ghost that bobs up and down. */
+  .bob {
+    animation: ghost-bob 4.5s ease-in-out infinite;
+  }
+  @keyframes ghost-bob {
+    0%,
+    100% {
+      transform: translateY(0) rotate(-2deg);
+    }
+    50% {
+      transform: translateY(-4px) rotate(2deg);
+    }
+  }
+
+  .night-stars {
+    animation: star-twinkle 6s ease-in-out infinite alternate;
+  }
+  @keyframes star-twinkle {
+    from {
+      opacity: 0.55;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .night-fog-back {
+    animation: fog-drift 80s ease-in-out infinite alternate;
+  }
+  .night-fog-front {
+    animation: fog-drift 55s ease-in-out infinite alternate-reverse;
+  }
+  @keyframes fog-drift {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(22%);
+    }
+  }
+
+  /* Each bat crosses the window in about 18 % of its cycle, then waits off screen, so bats show up now and then. */
+  .bat {
+    display: block;
+    animation: bat-fly 50s linear infinite backwards;
+  }
+  .bat-1 {
+    animation-delay: 6s;
+  }
+  .bat-2 {
+    animation-duration: 76s;
+    animation-delay: 24s;
+  }
+  .bat-3 {
+    animation-duration: 95s;
+    animation-delay: 55s;
+  }
+  @keyframes bat-fly {
+    0% {
+      transform: translate(-12vw, 0);
+    }
+    6% {
+      transform: translate(28vw, 3vh);
+    }
+    12% {
+      transform: translate(68vw, -2vh);
+    }
+    18%,
+    100% {
+      transform: translate(112vw, 2vh);
+    }
+  }
+  .bat-wing {
+    animation: bat-flap 0.3s ease-in-out infinite alternate;
+  }
+  @keyframes bat-flap {
+    from {
+      transform: rotate(0deg) scaleY(1);
+    }
+    to {
+      transform: rotate(var(--tilt)) scaleY(0.6);
+    }
+  }
 }
