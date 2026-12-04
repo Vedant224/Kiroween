@@ -6,7 +6,7 @@
 
 - Repo: https://github.com/Vedant224/Kiroween
 - Live demo: https://seance-kiroween.netlify.app
-- Video: TODO: video URL
+- Video: https://youtu.be/9_Mx0pboNvA
 - npm: https://www.npmjs.com/package/seance-cli (`npx seance-cli init`)
 
 ## Inspiration

@@ -35,4 +35,4 @@ Narration only (the Say column): 260 words in 10 shots (39, 18, 37, 26, 28, 24, 
 - [ ] **Shot 8, web:** a private window with no saved consent (localStorage empty), so the **Send your code?** dialog appears. Do not tick "Don't ask again on this device".
 - [ ] **Shot 9, montage:** open the folders and the test output beforehand. Run `npm test` and keep the final summary on screen for 3 seconds.
 - [ ] **Screen:** terminal font 18 pt or larger, dark theme, notifications off, no `.env` or key visible anywhere.
-- [ ] **Time:** record each shot on its own, then join them. Export under 3:00 and check the length. Add https://seance-kiroween.netlify.app and `TODO: video URL` to the Devpost form after uploading.
+- [ ] **Time:** record each shot on its own, then join them. Export under 3:00 and check the length. Add https://seance-kiroween.netlify.app and `https://youtu.be/9_Mx0pboNvA` to the Devpost form after uploading.

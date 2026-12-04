@@ -6,7 +6,7 @@ Built for Kiroween 2026 (Frankenstein category): a terminal tool, a compiler's p
 
 - Live demo: https://seance-kiroween.netlify.app
 - npm: https://www.npmjs.com/package/seance-cli (`npm install --save-dev seance-cli`, then `npx seance init`)
-- Video: TODO: video URL
+- Video: https://youtu.be/9_Mx0pboNvA
 
 **For judges, quick links:** [How Kiro was used (write-up)](docs/KIRO_USAGE.md) | [.kiro/ folder](.kiro/) ([specs](.kiro/specs/), [steering](.kiro/steering/), [hooks](.kiro/hooks/), [agents](.kiro/agents/)) | [Decision log](DECISIONS.md) | [Project state](PROJECT.md) | [Manual test plan](TEST_PLAN.md) | [License (MIT)](LICENSE)
 
