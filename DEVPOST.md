@@ -20,10 +20,10 @@ Kiro's specs plan what to build at the start. What was missing is the in-between
 Seance parses the files your AI just changed into a real structure map (imports, exports, functions, classes, calls). It then asks questions about that map and brings the concepts you miss back with SM-2 spaced repetition.
 
 - `seance init` writes rules for AI agents (Kiro steering and `AGENTS.md`), a `PROJECT.md`, a `DECISIONS.md`, two Kiro hooks, a dependency guard that blocks unapproved `npm install`, and a `seance-tutor` agent.
-- `seance sync` runs after each Kiro task and updates `PROJECT.md` from the git diff (the hook calls `npx --no-install seance sync`, so it needs `seance-cli` installed; the IDE check is still pending). It warns when the agent wrote no decision-log entry.
+- `seance sync` runs after each Kiro task and updates `PROJECT.md` from the git diff (the hook calls `npx --no-install seance sync`, so `seance-cli` must be installed in the project). It warns when the agent wrote no decision-log entry.
 - `seance quiz` prints the structure map, then asks 5 questions. With AI, they include a "what if we change X?" question, an "explain it in your own words" question, and sometimes "why was X chosen?" from the latest decision. Without AI, the questions come from the map alone.
 - `seance review` replays missed questions on an SM-2 schedule.
-- `seance mcp` lets a Kiro chat run the quiz through the Seance power. Tested in Kiro IDE: the `seance-tutor` agent ran a 5-question quiz through `start_quiz` and `submit_answer` and answered "what decisions were made?" from `DECISIONS.md`.
+- `seance mcp` is an MCP server that brings the quiz into Kiro chat. Tested in Kiro IDE: the `seance-tutor` agent ran a 5-question quiz through `start_quiz` and `submit_answer` and answered "what decisions were made?" from `DECISIONS.md`.
 - The web app does the same in a browser: paste a file or load the demo, see the map, take the quiz, see which AI provider wrote the questions.
 
 ## How we built it
@@ -51,6 +51,7 @@ Details and credit costs: `docs/KIRO_USAGE.md`. The decision log of the project 
 - Every code question points to a real file (and the function, when there is one), the decision question points to `DECISIONS.md`, and the quiz still works with no AI key.
 - The web app asks before it sends pasted code. The CLI prints a notice before it sends anything to your own AI keys, asks Yes or No before using the hosted API, and `--offline` sends nothing.
 - The reviewer agent caught bugs that passing tests missed.
+- Live and on npm: the web app runs on Netlify, and `seance-cli@0.1.0` installs with `npx seance-cli init`.
 
 ## What we learned
 
@@ -58,11 +59,15 @@ Details and credit costs: `docs/KIRO_USAGE.md`. The decision log of the project 
 - Property tests passed on the first run. Breaking the code on purpose showed whether they could fail.
 - Most review findings in Task 3 were gaps in the spec, so each one went into the spec before the code changed.
 - Always-on steering must stay short, because it is sent on every turn.
+- Manual testing caught what automated testing could not. It found quiz answers shifted by one in Kiro chat, a 404 on every API route after deploy, and an `npm publish` that would have dropped the `seance` command, after more than 1,500 tests had passed.
+- Never leave an agent alone for long. One unattended session looped for 3 hours on review findings, so reviews are now capped at two rounds per task.
 
 ## What's next
-- Split `DECISIONS.md` into sections per feature and per add-on, so each part of the project has its own history.
 
-Publish `seance-cli` to npm, deploy the web app, try the Kiro CLI and Kiro Web, and test with bootcamp students.
+- Split `DECISIONS.md` into sections per feature and per add-on, so each part of the project has its own history.
+- `seance quiz --all` to quiz a whole existing repo, for learning code someone else wrote.
+- Write the MCP config automatically in `seance init`, and log every agent run, not only each task.
+- Test with bootcamp students.
 
 ## Built with
 
