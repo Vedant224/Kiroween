@@ -8,6 +8,8 @@ Built for Kiroween 2026 (Frankenstein category): a terminal tool, a compiler's p
 - npm: https://www.npmjs.com/package/seance-cli (`npm install --save-dev seance-cli`, then `npx seance init`)
 - Video: TODO: video URL
 
+**For judges, quick links:** [How Kiro was used (write-up)](docs/KIRO_USAGE.md) · [.kiro/ folder](.kiro/) ([specs](.kiro/specs/), [steering](.kiro/steering/), [hooks](.kiro/hooks/), [agents](.kiro/agents/)) · [Decision log](DECISIONS.md) · [Project state](PROJECT.md) · [Manual test plan](TEST_PLAN.md) · [License (MIT)](LICENSE)
+
 ## The problem
 
 Beginners let AI agents write code they cannot explain, and the agents often skip good practice (unpinned packages, no tests, no notes on why a choice was made).
@@ -53,6 +55,14 @@ CLI commands (`seance <command> --help` lists the flags):
 **Web app** (`apps/web`): Summon (paste one JS/TS file or load the demo project), Structure map (shown before the quiz), "The spirits ask..." (the quiz), Results (score, gate, which AI provider made the questions, and "Banish doubts" to retake with reshuffled choices), Review (SM-2 cards in localStorage) and Project (the demo PROJECT.md).
 
 **Kiro power** (`packages/power`): the MCP server plus a `quiz-me` skill, so a Kiro chat can quiz you one question at a time. To get a quiz in Kiro chat, pick the `seance-tutor` agent in the agent selector before asking for a quiz: as a sub-agent it cannot continue a conversation. The power starts its server with `npx -y seance-cli@0.1.0 mcp`. You can also add `seance mcp` to `.kiro/settings/mcp.json` yourself (see `TEST_PLAN.md`, MCP-4).
+
+**Quiz inside Kiro chat (one-time setup).** `seance init` creates the `seance-tutor` agent, but Kiro also needs Seance's MCP server, which gives the tutor its quiz tools. In your project folder (PowerShell):
+
+```powershell
+New-Item -ItemType Directory .kiro\settings -Force | Out-Null; Set-Content .kiro\settings\mcp.json '{"mcpServers":{"seance":{"command":"npx","args":["--no-install","seance","mcp"]}}}'
+```
+
+Reload the Kiro window, check that `seance` is connected in the MCP servers panel, then pick `seance-tutor` in the agent selector and ask "quiz me on the last change". You should see `@seance/start_quiz` tool calls. If the server cannot start, use `"command":"node"` with `"args":["<project>/node_modules/seance-cli/dist/index.js","mcp","--dir","<project>"]` (absolute paths).
 
 ## Run locally
 
@@ -118,7 +128,7 @@ Seance has no accounts and no database. State lives in `.seance/state.json` (CLI
 
 ## How Kiro was used
 
-Seance was built almost entirely with Kiro: 10 specs in `.kiro/specs/` (EARS requirements, design, tasks), three custom agents in `.kiro/agents/` (`architect`, `builder`, `reviewer`), three hooks in `.kiro/hooks/`, five steering files in `.kiro/steering/`, the property-based tests in the `*.test.ts` files (vitest + fast-check), and Seance's own MCP server and power. `docs/KIRO_USAGE.md` has the details per feature and per task, including what went wrong. `DECISIONS.md` is the decision log that Seance itself asks agents to keep.
+Seance was built almost entirely with Kiro: 10 specs in `.kiro/specs/` (EARS requirements, design, tasks), three custom agents in `.kiro/agents/` (`architect`, `builder`, `reviewer`), three hooks in `.kiro/hooks/`, five steering files in `.kiro/steering/`, the property-based tests in the `*.test.ts` files (vitest + fast-check), and Seance's own MCP server and power. [`docs/KIRO_USAGE.md`](docs/KIRO_USAGE.md) has the details per feature and per task, including what went wrong. [`DECISIONS.md`](DECISIONS.md) is the decision log that Seance itself asks agents to keep.
 
 ## Repo layout
 
@@ -136,7 +146,7 @@ docs/           KIRO_USAGE.md, usage-log.md
 ## Tests
 
 ```
-npm test            # builds core, ai and the CLI, then runs every test (1,611 pass, 3 skipped)
+npm test            # builds core, ai and the CLI, then runs every test (1,628 pass, 3 skipped)
 npm run typecheck
 ```
 
